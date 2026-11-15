@@ -7,7 +7,7 @@ import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
-from mini_isp.algorithms import ALGORITHMS,PATTERNS
+from mini_isp.algorithms import ALGORITHMS,PATTERNS,masks
 from mini_isp.metrics import quality,benchmark
 from mini_isp.neural import DEFAULT_CHECKPOINT,checkpoint_info
 from mini_isp.pipeline import PipelineConfig,prepare,process,expected_reference,render
@@ -16,6 +16,7 @@ from mini_isp.viewer import viewer_html
 from mini_isp.export import experiment_zip
 from mini_isp.roi import aligned_position,accept_selection,location_preview,roi_selector
 from mini_isp.samples import SAMPLE_KIND,sample_frame,sample_sony,DETAILS,detail_path
+from mini_isp.education import STAGE_GUIDE,STAGE_SHORT
 
 st.set_page_config(page_title="Mini-ISP Lab · Bayer 实验台",page_icon="◈",layout="wide")
 st.markdown("""<style>
@@ -74,6 +75,60 @@ def label(method):
     return ALGORITHMS[method].name if method in ALGORITHMS else "Tiny U-Net · demo"
 
 
+def _stage_preview(frame,stage,values,cfg):
+    """Make a clearly labeled display-only view without changing stage data."""
+    values=np.asarray(values,np.float32)
+    if values.ndim==2:
+        if stage in ("RAW (DN)","BLC (DN)"):
+            black=np.tile((np.asarray(frame.black,np.float32)+cfg.black_offset).reshape(2,2),
+                          ((values.shape[0]+1)//2,(values.shape[1]+1)//2))[:values.shape[0],:values.shape[1]]
+            white=np.tile(np.asarray(frame.white,np.float32).reshape(2,2),
+                          ((values.shape[0]+1)//2,(values.shape[1]+1)//2))[:values.shape[0],:values.shape[1]]
+            values=(values-black)/np.maximum(white-black,1e-6) if stage=="RAW (DN)" else values/np.maximum(white-black,1e-6)
+        cfa=masks(values.shape,frame.pattern)
+        rgb=np.stack([np.where(cfa[...,c],values,0) for c in range(3)],axis=-1)
+    elif stage=="Display":
+        rgb=values
+    else:
+        rgb=np.maximum(values,0)
+        rgb=np.power(np.clip(rgb,0,1),1/2.2)
+    return np.clip(rgb,0,1).astype(np.float32)
+
+
+def _pixel_description(frame,array,x,y):
+    if array.ndim==2:
+        offset=(y%2)*2+(x%2)
+        color=frame.pattern[offset]
+        if color=="G":
+            site=f"G{frame.pattern[:offset+1].count('G')}"
+        else:
+            site=color
+        return f"{site} 实测值：{float(array[y,x]):.7g}"
+    value=array[y,x]
+    if array.shape[-1]==3:
+        return f"R {value[0]:.7g}　G {value[1]:.7g}　B {value[2]:.7g}"
+    return np.array2string(value,precision=6)
+
+
+def _zoom_pixel(preview,x,y,radius=3,scale=20):
+    h,w=preview.shape[:2]
+    ys=np.clip(np.arange(y-radius,y+radius+1),0,h-1)
+    xs=np.clip(np.arange(x-radius,x+radius+1),0,w-1)
+    patch=preview[np.ix_(ys,xs)]
+    zoom=np.repeat(np.repeat(patch,scale,axis=0),scale,axis=1)
+    center=radius*scale+scale//2
+    mark=np.array([1.,.82,.24],np.float32)
+    zoom[center-2:center+2,:]=mark
+    zoom[:,center-2:center+2]=mark
+    return zoom
+
+
+def _move_stage(delta,stages):
+    current=st.session_state.get("microscope_stage",stages[0])
+    index=stages.index(current) if current in stages else 0
+    st.session_state.microscope_stage=stages[max(0,min(len(stages)-1,index+delta))]
+
+
 with st.sidebar:
     st.markdown("### ◈ Mini-ISP Lab")
     st.caption("可拆解的 RAW 图像实验台 / v1.0")
@@ -128,7 +183,7 @@ with st.sidebar:
 st.markdown('<div class="eyebrow">COMPUTATIONAL PHOTOGRAPHY / EXPERIMENT 001</div>',unsafe_allow_html=True)
 st.title("从 Bayer，到每一个像素。")
 st.markdown('<div class="intro">拆开相机里的黑盒。对同一份传感器数据切换重建算法，在同步像素视图中检查细节、拉链伪影、伪色与摩尔纹。</div>',unsafe_allow_html=True)
-st.markdown('<div class="pipeline"><span>RAW</span> → <span>BLC</span> → <span>LINEARIZE</span> → <span>WB</span> → <b>DEMOSAIC</b> → <span>CCM</span> → <span>TONE / GAMMA</span></div>',unsafe_allow_html=True)
+st.markdown('<div class="pipeline"><span>光子 / 镜头</span> → <span>光电转换 + ADC</span> → <span>RAW · CFA</span> → <span>BLC</span> → <span>线性化</span> → <span>WB</span> → <b>DEMOSAIC</b> → <span>CCM</span> → <span>TONE / GAMMA</span></div>',unsafe_allow_html=True)
 
 if kind in ("真实相机 RAW","RGB 图像重新采样") and content is None:
     st.info("在左侧上传文件，或切换到合成测试图立即体验。RAW 只在本机内存中处理。")
@@ -249,17 +304,77 @@ with tabs[1]:
     st.caption("为便于观察，通道图采用固定 Gamma 2.2；数值统计始终来自所选原始数据。")
 
 with tabs[2]:
+    st.subheader("成像显微镜")
+    st.caption("沿处理链逐帧观察：左边是本步输入，右边是输出；下方把一个 Bayer 像素放大 20 倍，并显示浮点数值。预览只为看清结构做显示映射，评分和数据表使用原始处理值。")
     inspected=st.selectbox("检查算法",methods,format_func=label)
     stages=results[inspected]["stages"]
-    stage_name=st.select_slider("选择处理阶段",list(stages),value="Display")
+    stage_order=list(stages)
+    if st.session_state.get("microscope_stage") not in stage_order:
+        st.session_state.microscope_stage=stage_order[0]
+    stage_idx=stage_order.index(st.session_state.microscope_stage)
+    back,stepper,forward=st.columns([.8,3,1])
+    back.button("← 前一步",disabled=stage_idx==0,on_click=_move_stage,args=(-1,tuple(stage_order)),width="stretch")
+    forward.button("下一步 →",disabled=stage_idx==len(stage_order)-1,on_click=_move_stage,args=(1,tuple(stage_order)),width="stretch")
+    stage_name=stepper.select_slider("处理步骤",options=stage_order,
+                                     format_func=lambda key:f"{stage_order.index(key)+1:02d} · {STAGE_SHORT[key]}",
+                                     key="microscope_stage",label_visibility="collapsed")
+    stage_idx=stage_order.index(stage_name)
     arr=stages[stage_name]
-    a,b=st.columns([2,1])
-    vis=arr/float(max(frame.white)) if stage_name=="BLC (DN)" else arr
-    a.image(np.clip(vis,0,1),caption=f"{stage_name} · 固定 0–1 显示范围",clamp=True,width="stretch")
-    b.dataframe(pd.DataFrame({"值":[str(arr.shape),str(arr.dtype),f"{arr.min():.6f}",f"{arr.max():.6f}",f"{arr.mean():.6f}",f"{100*np.mean(arr<0):.3f}%",f"{100*np.mean(arr>1):.3f}%"]},index=["shape","dtype","min","max","mean","< 0","> 1"]),width="stretch")
-    hist,edges=np.histogram(arr,bins=96,range=(0,float(max(frame.white)) if stage_name=="BLC (DN)" else 1))
-    b.bar_chart(pd.DataFrame({"count":hist},index=(edges[:-1]+edges[1:])/2),height=210)
-    st.caption("中间浮点值保留负值与超白值；仅显示阶段截断。CCM 可以产生负值，不能提前 clip 后再公平评测。")
+    guide=STAGE_GUIDE[stage_name]
+    st.markdown(f"### 第 {stage_idx+1} / {len(stage_order)} 步　{guide['title']}")
+    st.write(guide["purpose"])
+    st.code(guide["formula"],language=None)
+    st.caption(guide["note"])
+    if stage_name=="BLC (DN)" and not cfg.blc:
+        st.info("当前已关闭 BLC：这一步输出未扣黑电平的非负 DN，数值可以直接和 RAW 输入对照。")
+    elif stage_name=="Linear" and cfg.linear_lut is None:
+        st.info("当前未加载额外线性化 LUT：这一步只做有效白电平归一化。")
+    elif stage_name=="White balance" and not cfg.white_balance:
+        st.info("当前已关闭白平衡：这一步输出与线性化结果相同。")
+    elif stage_name=="CCM" and not cfg.ccm_enabled:
+        st.info("当前已关闭 CCM：这一步输出与去马赛克后的相机 RGB 相同。")
+    elif stage_name=="Display":
+        st.info(f"当前显示设置：曝光 {cfg.exposure:+.2f} EV · {cfg.tone} · {cfg.transfer}" +
+                (f" Gamma {cfg.gamma:.1f}" if cfg.transfer=="Gamma" else "") +
+                (" · 含样例共同亮度曲线" if cfg.luminance_curve is not None else ""))
+    if stage_name=="Demosaic":
+        st.info(f"当前去马赛克算法：{label(inspected)}。切换算法后，这一步的像素估计会改变；Bayer 实测点不变。")
+
+    microscope_signature=(kind,tuple(frame.data.shape),rx,ry)
+    if st.session_state.get("_microscope_signature")!=microscope_signature:
+        st.session_state["_microscope_signature"]=microscope_signature
+        st.session_state["microscope_x"]=frame.data.shape[1]//2
+        st.session_state["microscope_y"]=frame.data.shape[0]//2
+    pos_x,pos_y=st.columns(2)
+    px=int(pos_x.number_input("显微镜像素 X",0,frame.data.shape[1]-1,step=1,key="microscope_x"))
+    py=int(pos_y.number_input("显微镜像素 Y",0,frame.data.shape[0]-1,step=1,key="microscope_y"))
+    current_site=_pixel_description(frame,arr,px,py)
+    raw_reading=float(frame.data[py,px])
+    st.markdown(f"**选中坐标**　`(x={px}, y={py})`　·　CFA：`{frame.pattern[(py%2)*2+(px%2)]}`　·　原始 RAW `{raw_reading:.7g} DN`　·　当前值：{current_site}")
+
+    current_preview=_stage_preview(frame,stage_name,arr,cfg)
+    if stage_idx==0:
+        left,right=st.columns([1,1])
+        left.markdown("**显微镜外：光线怎样变成 RAW？**")
+        left.write("镜头把场景光聚到传感器；光电二极管积累电荷，读出电路与 ADC 得到 DN。Bayer 滤镜让每个像素只测一种颜色。物理采集发生在本实验开始之前，这里从相机已经解码的 RAW 读数进入。")
+        left.markdown("**镜头 → 光子 → 光电荷 → ADC → RAW**")
+        right.image(current_preview,caption="RAW 输入 · 按 CFA 着色的显示预览",clamp=True,width="stretch")
+    else:
+        previous_name=stage_order[stage_idx-1]
+        previous=stages[previous_name]
+        left,right=st.columns(2)
+        left.image(_stage_preview(frame,previous_name,previous,cfg),
+                   caption=f"输入：{STAGE_SHORT[previous_name]}",clamp=True,width="stretch")
+        right.image(current_preview,caption=f"输出：{STAGE_SHORT[stage_name]}",clamp=True,width="stretch")
+        st.markdown(f"**同一像素的前后读数**　`{STAGE_SHORT[previous_name]}`：{_pixel_description(frame,previous,px,py)}　→　`{STAGE_SHORT[stage_name]}`：{current_site}")
+
+    zoom_col,stats_col=st.columns([1,2],vertical_alignment="top")
+    zoom_col.image(_zoom_pixel(current_preview,px,py),caption="选中像素 · 7×7 邻域 · 最近邻放大 20×",clamp=True,width="stretch")
+    flat=arr.reshape(-1)
+    stats_col.dataframe(pd.DataFrame({"当前阶段数值":[str(arr.shape),str(arr.dtype),f"{flat.min():.7g}",f"{flat.max():.7g}",f"{flat.mean():.7g}",f"{100*np.mean(flat<0):.3f}%",f"{100*np.mean(flat>1):.3f}%"]},index=["数组形状","数据类型","最小值","最大值","平均值","小于 0 的比例","大于 1 的比例"]),width="stretch")
+    hist,edges=np.histogram(flat,bins=96,range=(float(flat.min()),float(flat.max()) if flat.max()>flat.min() else float(flat.min())+1))
+    stats_col.bar_chart(pd.DataFrame({"像素数":hist},index=(edges[:-1]+edges[1:])/2),height=210)
+    st.caption("浮点管线保留负值和超白值；预览才会裁剪到屏幕范围。CCM 后不能提前截断，否则会丢失信息并影响算法评分。")
 
 with tabs[3]:
     st.subheader("质量与代价，同时看")

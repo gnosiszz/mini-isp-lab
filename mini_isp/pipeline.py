@@ -74,7 +74,7 @@ def prepare(frame, cfg):
         gains = tile_map(frame.wb, raw.shape)
         gains *= np.sum(masks(raw.shape, frame.pattern) * np.asarray(cfg.wb_rgb), axis=-1)
     wb = (linear*gains).astype(np.float32)
-    return wb, {"BLC (DN)": blc, "Linear": linear, "White balance": wb}
+    return wb, {"RAW (DN)": raw, "BLC (DN)": blc, "Linear": linear, "White balance": wb}
 
 
 def render(rgb, cfg):
