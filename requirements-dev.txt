@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest>=8,<10
+# Optional neural backend: install the PyTorch build matching your GPU.
+# torch>=2.5

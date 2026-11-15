@@ -1,0 +1,13 @@
+.deps/
+.venv/
+__pycache__/
+.pytest_cache/
+.streamlit/secrets.toml
+*.log
+outputs/
+*.ARW
+*.arw
+*.NEF
+*.CR2
+*.CR3
+*.DNG

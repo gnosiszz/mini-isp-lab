@@ -1,0 +1,339 @@
+{
+  "environment": {
+    "python": "3.13.14 (tags/v3.13.14:fd17997, Jun 10 2026, 13:03:48) [MSC v.1944 64 bit (AMD64)]",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "cpu": "Intel64 Family 6 Model 186 Stepping 2, GenuineIntel",
+    "numpy": "2.5.4",
+    "torch": "2.13.0+cu130",
+    "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU"
+  },
+  "domain": "Linear RGB, data_range=1, border=8, unclipped; synthetic RGGB 14-bit, seed=17, no noise",
+  "timing": "Demosaic only; 1 warmup, median repetitions; CPU NumPy/SciPy vs PyTorch CUDA/CPU including transfers; CNN TF32 disabled",
+  "cnn": {
+    "available": true,
+    "device": "cuda",
+    "parameters": 59811,
+    "training": "Procedural-only demo; not a natural-image pretrained model",
+    "seed": 20261115,
+    "steps": 700,
+    "batch": 8,
+    "seconds": 8.64265150000574,
+    "loss_history": [
+      {
+        "step": 1,
+        "loss": 0.020618613809347153
+      },
+      {
+        "step": 101,
+        "loss": 0.01092680636793375
+      },
+      {
+        "step": 201,
+        "loss": 0.01045187097042799
+      },
+      {
+        "step": 301,
+        "loss": 0.01782955601811409
+      },
+      {
+        "step": 401,
+        "loss": 0.011070983484387398
+      },
+      {
+        "step": 501,
+        "loss": 0.009524241089820862
+      },
+      {
+        "step": 601,
+        "loss": 0.009916171431541443
+      },
+      {
+        "step": 700,
+        "loss": 0.008890694007277489
+      }
+    ],
+    "training_data": "Random oriented sine waves, slanted edges, gradients; four CFA phases"
+  },
+  "results": [
+    {
+      "scene": "fabric",
+      "method": "bilinear",
+      "width": 512,
+      "height": 512,
+      "psnr_db": 17.765174054898193,
+      "ssim": 0.6593140959739685,
+      "chroma_rmse": 0.13157649338245392,
+      "median_ms": 22.11199999146629,
+      "min_ms": 21.363299994845875,
+      "max_ms": 22.29310000257101,
+      "repeats": 5,
+      "warmup": 1
+    },
+    {
+      "scene": "fabric",
+      "method": "mhc",
+      "width": 512,
+      "height": 512,
+      "psnr_db": 22.34020427169167,
+      "ssim": 0.9033229947090149,
+      "chroma_rmse": 0.07918796688318253,
+      "median_ms": 17.956399999093264,
+      "min_ms": 17.429200001060963,
+      "max_ms": 18.73440000053961,
+      "repeats": 5,
+      "warmup": 1
+    },
+    {
+      "scene": "fabric",
+      "method": "ha",
+      "width": 512,
+      "height": 512,
+      "psnr_db": 18.20810501934383,
+      "ssim": 0.8078665137290955,
+      "chroma_rmse": 0.11519718915224075,
+      "median_ms": 28.886499989312142,
+      "min_ms": 28.266299996175803,
+      "max_ms": 31.937799998559058,
+      "repeats": 5,
+      "warmup": 1
+    },
+    {
+      "scene": "fabric",
+      "method": "ahd",
+      "width": 512,
+      "height": 512,
+      "psnr_db": 21.135468521505217,
+      "ssim": 0.904872715473175,
+      "chroma_rmse": 0.08011098206043243,
+      "median_ms": 329.6266999968793,
+      "min_ms": 323.91579999239184,
+      "max_ms": 332.4566000082996,
+      "repeats": 5,
+      "warmup": 1
+    },
+    {
+      "scene": "fabric",
+      "method": "cnn",
+      "width": 512,
+      "height": 512,
+      "psnr_db": 19.631762479565975,
+      "ssim": 0.8177972435951233,
+      "chroma_rmse": 0.09980572015047073,
+      "median_ms": 79.56499999272637,
+      "min_ms": 78.83399999991525,
+      "max_ms": 80.17850000760518,
+      "repeats": 5,
+      "warmup": 1
+    },
+    {
+      "scene": "edges",
+      "method": "bilinear",
+      "width": 512,
+      "height": 512,
+      "psnr_db": 27.257796326222593,
+      "ssim": 0.9772337079048157,
+      "chroma_rmse": 0.04346809536218643,
+      "median_ms": 22.860900004161522,
+      "min_ms": 21.617399994283915,
+      "max_ms": 23.169799998868257,
+      "repeats": 5,
+      "warmup": 1
+    },
+    {
+      "scene": "edges",
+      "method": "mhc",
+      "width": 512,
+      "height": 512,
+      "psnr_db": 34.64078654427824,
+      "ssim": 0.9923858642578125,
+      "chroma_rmse": 0.02004283107817173,
+      "median_ms": 19.01220000581816,
+      "min_ms": 17.67939999990631,
+      "max_ms": 19.19800000905525,
+      "repeats": 5,
+      "warmup": 1
+    },
+    {
+      "scene": "edges",
+      "method": "ha",
+      "width": 512,
+      "height": 512,
+      "psnr_db": 42.50216430693865,
+      "ssim": 0.9990106225013733,
+      "chroma_rmse": 0.007595543749630451,
+      "median_ms": 29.737800010479987,
+      "min_ms": 29.091399992466904,
+      "max_ms": 30.377999995835125,
+      "repeats": 5,
+      "warmup": 1
+    },
+    {
+      "scene": "edges",
+      "method": "ahd",
+      "width": 512,
+      "height": 512,
+      "psnr_db": 46.934988521789805,
+      "ssim": 0.9996441006660461,
+      "chroma_rmse": 0.003971141297370195,
+      "median_ms": 239.32380000769626,
+      "min_ms": 233.88739999791142,
+      "max_ms": 242.22369999915827,
+      "repeats": 5,
+      "warmup": 1
+    },
+    {
+      "scene": "edges",
+      "method": "cnn",
+      "width": 512,
+      "height": 512,
+      "psnr_db": 31.39903174721757,
+      "ssim": 0.9858091473579407,
+      "chroma_rmse": 0.025690171867609024,
+      "median_ms": 102.06709998601582,
+      "min_ms": 95.97730000677984,
+      "max_ms": 103.13249999308027,
+      "repeats": 5,
+      "warmup": 1
+    },
+    {
+      "scene": "zone",
+      "method": "bilinear",
+      "width": 512,
+      "height": 512,
+      "psnr_db": 9.882687830496483,
+      "ssim": 0.33583274483680725,
+      "chroma_rmse": 0.37801337242126465,
+      "median_ms": 22.234399992157705,
+      "min_ms": 21.585199996479787,
+      "max_ms": 23.034600002574734,
+      "repeats": 5,
+      "warmup": 1
+    },
+    {
+      "scene": "zone",
+      "method": "mhc",
+      "width": 512,
+      "height": 512,
+      "psnr_db": 12.458941277224936,
+      "ssim": 0.6800267100334167,
+      "chroma_rmse": 0.3054722249507904,
+      "median_ms": 19.548299998859875,
+      "min_ms": 18.45089999551419,
+      "max_ms": 20.299899988458492,
+      "repeats": 5,
+      "warmup": 1
+    },
+    {
+      "scene": "zone",
+      "method": "ha",
+      "width": 512,
+      "height": 512,
+      "psnr_db": 9.979928567604828,
+      "ssim": 0.5171619057655334,
+      "chroma_rmse": 0.3409878611564636,
+      "median_ms": 28.91789999557659,
+      "min_ms": 28.423299998394214,
+      "max_ms": 30.7596999919042,
+      "repeats": 5,
+      "warmup": 1
+    },
+    {
+      "scene": "zone",
+      "method": "ahd",
+      "width": 512,
+      "height": 512,
+      "psnr_db": 13.393673196540416,
+      "ssim": 0.7646279335021973,
+      "chroma_rmse": 0.24672450125217438,
+      "median_ms": 318.39339999714866,
+      "min_ms": 311.5901999990456,
+      "max_ms": 327.7311000128975,
+      "repeats": 5,
+      "warmup": 1
+    },
+    {
+      "scene": "zone",
+      "method": "cnn",
+      "width": 512,
+      "height": 512,
+      "psnr_db": 10.0981361183261,
+      "ssim": 0.4207845628261566,
+      "chroma_rmse": 0.3656063973903656,
+      "median_ms": 117.31879999570083,
+      "min_ms": 105.44020000088494,
+      "max_ms": 135.1340999972308,
+      "repeats": 5,
+      "warmup": 1
+    },
+    {
+      "scene": "color",
+      "method": "bilinear",
+      "width": 512,
+      "height": 512,
+      "psnr_db": 30.33560166783246,
+      "ssim": 0.9743709564208984,
+      "chroma_rmse": 0.04147874936461449,
+      "median_ms": 23.46660000330303,
+      "min_ms": 22.098400004324503,
+      "max_ms": 25.900099994032644,
+      "repeats": 5,
+      "warmup": 1
+    },
+    {
+      "scene": "color",
+      "method": "mhc",
+      "width": 512,
+      "height": 512,
+      "psnr_db": 27.18178945324658,
+      "ssim": 0.9268324971199036,
+      "chroma_rmse": 0.05078088864684105,
+      "median_ms": 19.124400001601316,
+      "min_ms": 18.32509999803733,
+      "max_ms": 22.44359999895096,
+      "repeats": 5,
+      "warmup": 1
+    },
+    {
+      "scene": "color",
+      "method": "ha",
+      "width": 512,
+      "height": 512,
+      "psnr_db": 27.852827564992385,
+      "ssim": 0.9431450366973877,
+      "chroma_rmse": 0.048870377242565155,
+      "median_ms": 29.102800006512552,
+      "min_ms": 28.805199995986186,
+      "max_ms": 32.57389999635052,
+      "repeats": 5,
+      "warmup": 1
+    },
+    {
+      "scene": "color",
+      "method": "ahd",
+      "width": 512,
+      "height": 512,
+      "psnr_db": 27.884099210637135,
+      "ssim": 0.9424765706062317,
+      "chroma_rmse": 0.04898017644882202,
+      "median_ms": 264.9782999942545,
+      "min_ms": 259.36860000365414,
+      "max_ms": 266.35109999915585,
+      "repeats": 5,
+      "warmup": 1
+    },
+    {
+      "scene": "color",
+      "method": "cnn",
+      "width": 512,
+      "height": 512,
+      "psnr_db": 28.68644178317213,
+      "ssim": 0.9490925669670105,
+      "chroma_rmse": 0.046828728169202805,
+      "median_ms": 106.1461000062991,
+      "min_ms": 99.2580000020098,
+      "max_ms": 135.87539999571163,
+      "repeats": 5,
+      "warmup": 1
+    }
+  ]
+}

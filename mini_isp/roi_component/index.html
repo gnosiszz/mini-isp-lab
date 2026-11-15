@@ -1,0 +1,23 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d1420;color:#c4d5e3;font:13px system-ui,sans-serif}.stage{display:flex;justify-content:center;background:#080f18;border:1px solid #30465d;border-radius:10px;padding:8px;overflow:hidden}canvas{display:block;touch-action:none;cursor:crosshair;outline:none}canvas:focus-visible{outline:2px solid #68e2c3;outline-offset:2px}.bar{display:flex;gap:12px;justify-content:space-between;flex-wrap:wrap;line-height:1.7;margin:9px 2px 1px}.hint{color:#90a8bc}.value{color:#70e1c5;font:12px monospace}
+</style>
+<div class="stage"><canvas id="selector" tabindex="0" role="img" aria-label="整图选区：点击任意位置移动选框，拖动选框选择处理区域，方向键微调"></canvas></div>
+<div class="bar"><span class="hint">点击任意位置定位 · 拖动选框移动 · 松开后更新对比</span><span id="position" class="value"></span></div>
+<script>
+const canvas=document.getElementById('selector'),ctx=canvas.getContext('2d'),position=document.getElementById('position');
+let args=null,image=null,currentUrl='',x=0,y=0,drag=null,sequence=0,lastHeight=0;
+function send(type,extra={}){window.parent.postMessage({isStreamlitMessage:true,type,...extra},'*')}
+function clamp(){const rw=Math.min(args.size,args.width),rh=Math.min(args.size,args.height);x=Math.max(0,Math.min(Math.floor((args.width-rw)/2)*2,Math.floor(x/2)*2));y=Math.max(0,Math.min(Math.floor((args.height-rh)/2)*2,Math.floor(y/2)*2))}
+function draw(){if(!args||!image)return;clamp();const scale=Math.min(Math.max(1,document.body.clientWidth-18)/args.width,390/args.height);canvas.width=Math.max(1,Math.round(args.width*scale));canvas.height=Math.max(1,Math.round(args.height*scale));ctx.drawImage(image,0,0,canvas.width,canvas.height);const sx=canvas.width/args.width,sy=canvas.height/args.height;const rx=x*sx,ry=y*sy,rw=Math.min(args.size,args.width)*sx,rh=Math.min(args.size,args.height)*sy;ctx.fillStyle='#0208108c';ctx.beginPath();ctx.rect(0,0,canvas.width,canvas.height);ctx.rect(rx,ry,rw,rh);ctx.fill('evenodd');ctx.strokeStyle='#73f1cd';ctx.lineWidth=2;ctx.strokeRect(rx+1,ry+1,Math.max(0,rw-2),Math.max(0,rh-2));ctx.setLineDash([4,4]);ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(rx+rw/2,ry);ctx.lineTo(rx+rw/2,ry+rh);ctx.moveTo(rx,ry+rh/2);ctx.lineTo(rx+rw,ry+rh/2);ctx.stroke();ctx.setLineDash([]);position.textContent=`X ${x} · Y ${y} · ${Math.min(args.size,args.width)} × ${Math.min(args.size,args.height)} px`;const height=Math.ceil(document.body.getBoundingClientRect().height)+4;if(height!==lastHeight){lastHeight=height;send('streamlit:setFrameHeight',{height})}}
+function point(e){const rect=canvas.getBoundingClientRect();return [(e.clientX-rect.left)/rect.width*args.width,(e.clientY-rect.top)/rect.height*args.height]}
+function commit(){if(!args)return;clamp();send('streamlit:setComponentValue',{value:{source_id:args.source_id,x,y,event:`${Date.now()}-${++sequence}`},dataType:'json'})}
+canvas.addEventListener('pointerdown',e=>{if(!args||!image)return;e.preventDefault();canvas.focus();const [px,py]=point(e);const rw=Math.min(args.size,args.width),rh=Math.min(args.size,args.height);if(px<x||px>x+rw||py<y||py>y+rh){x=px-rw/2;y=py-rh/2;clamp()}drag={px,py,x,y};canvas.setPointerCapture(e.pointerId);canvas.style.cursor='grabbing';draw()});
+canvas.addEventListener('pointermove',e=>{if(!drag)return;const [px,py]=point(e);x=drag.x+px-drag.px;y=drag.y+py-drag.py;draw()});
+canvas.addEventListener('pointerup',e=>{if(!drag)return;drag=null;canvas.style.cursor='crosshair';canvas.releasePointerCapture(e.pointerId);draw();commit()});
+canvas.addEventListener('pointercancel',()=>{drag=null;canvas.style.cursor='crosshair';if(args){x=args.x;y=args.y;draw()}});
+canvas.addEventListener('keydown',e=>{if(!args)return;const step=e.shiftKey?20:2;const directions={ArrowLeft:[-step,0],ArrowRight:[step,0],ArrowUp:[0,-step],ArrowDown:[0,step]};if(directions[e.key]){e.preventDefault();x+=directions[e.key][0];y+=directions[e.key][1];draw()}});
+canvas.addEventListener('keyup',e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();commit()}});
+window.addEventListener('message',e=>{if(e.source!==window.parent||e.data?.type!=='streamlit:render')return;args=e.data.args;drag=null;x=args.x;y=args.y;if(currentUrl!==args.preview){currentUrl=args.preview;image=null;const next=new Image(),url=currentUrl;next.onload=()=>{if(url!==currentUrl)return;image=next;draw()};next.src=url}else draw()});
+new ResizeObserver(draw).observe(document.body);send('streamlit:componentReady',{apiVersion:1});send('streamlit:setFrameHeight',{height:440});
+</script></html>

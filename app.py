@@ -1,0 +1,310 @@
+from dataclasses import asdict
+import json
+import hashlib
+
+import numpy as np
+import pandas as pd
+import streamlit as st
+import streamlit.components.v1 as components
+
+from mini_isp.algorithms import ALGORITHMS,PATTERNS
+from mini_isp.metrics import quality,benchmark
+from mini_isp.neural import DEFAULT_CHECKPOINT,checkpoint_info
+from mini_isp.pipeline import PipelineConfig,prepare,process,expected_reference,render
+from mini_isp.sources import SCENES,synthetic_frame,image_frame,raw_frame
+from mini_isp.viewer import viewer_html
+from mini_isp.export import experiment_zip
+from mini_isp.roi import aligned_position,accept_selection,location_preview,roi_selector
+from mini_isp.samples import SAMPLE_KIND,sample_frame,sample_sony,DETAILS,detail_path
+
+st.set_page_config(page_title="Mini-ISP Lab · Bayer 实验台",page_icon="◈",layout="wide")
+st.markdown("""<style>
+.stApp{background:#0d1420;color:#dde6f0}section[data-testid="stSidebar"]{background:#111c2b;border-right:1px solid #24364a}
+.block-container{padding-top:2rem;max-width:1600px}h1{letter-spacing:-1.2px!important;font-weight:700!important}h2,h3{letter-spacing:-.4px}
+.eyebrow{color:#60d7bb;letter-spacing:3px;font:11px monospace}.intro{color:#8fa5ba;font-size:15px;max-width:800px;line-height:1.8}
+.pipeline{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:22px 0;padding:15px;background:#111e2d;border:1px solid #283a4d;border-radius:9px}.pipeline span{font:12px monospace;color:#9bb1c4}.pipeline b{color:#67ddbf;font:12px monospace;padding:5px 9px;border:1px solid #3b756a;border-radius:4px}
+[data-testid="stMetric"]{background:#132031;border:1px solid #293a4e;padding:12px 18px;border-radius:9px}[data-testid="stMetricLabel"]{color:#93a9bf}
+.stTabs [data-baseweb="tab-list"]{gap:24px;border-bottom:1px solid #26384a}.stTabs [aria-selected="true"]{color:#64d7bc!important}.stButton button[kind="primary"]{background:#61d6b8;color:#09231f;border:none}.stDownloadButton button{border-color:#3d6f65}
+</style>""",unsafe_allow_html=True)
+
+
+@st.cache_data(max_entries=5,show_spinner=False)
+def load_source(kind,content,scene,size,pattern,noise):
+    if kind==SAMPLE_KIND:
+        return sample_frame()
+    if kind=="合成测试图":
+        return synthetic_frame(scene,size,pattern,noise)
+    if kind=="RGB 图像重新采样":
+        return image_frame(content,pattern)
+    return raw_frame(content)
+
+
+@st.cache_data(max_entries=12,show_spinner=False)
+def run_comparison(frame,cfg,methods,checkpoint_stamp):
+    return {m:process(frame,cfg,m) for m in methods}
+
+
+@st.cache_data(show_spinner=False)
+def neural_status(stamp):
+    return checkpoint_info()
+
+
+@st.cache_data(max_entries=5,show_spinner=False)
+def overview_preview(frame):
+    return location_preview(frame)
+
+
+@st.cache_data(max_entries=1,show_spinner=False)
+def sony_sample_reference():
+    return sample_sony()
+
+
+def center_roi(width,height):
+    edge=st.session_state.get("roi_size",512)
+    st.session_state["roi_x"],st.session_state["roi_y"]=aligned_position(
+        (width-min(edge,width))/2,(height-min(edge,height))/2,width,height,edge)
+
+
+def receive_roi(key,source_id,width,height):
+    accept_selection(st.session_state,st.session_state.get(key),source_id,width,height,
+                     st.session_state.get("roi_size",512))
+
+
+def label(method):
+    return ALGORITHMS[method].name if method in ALGORITHMS else "Tiny U-Net · demo"
+
+
+with st.sidebar:
+    st.markdown("### ◈ Mini-ISP Lab")
+    st.caption("可拆解的 RAW 图像实验台 / v1.0")
+    st.divider()
+    st.markdown("**01 / 输入**")
+    kind=st.selectbox("图像来源",[SAMPLE_KIND,"合成测试图","真实相机 RAW","RGB 图像重新采样"])
+    content=None
+    scene="fabric"
+    size=512
+    pattern="RGGB"
+    noise=0.
+    if kind==SAMPLE_KIND:
+        st.caption("DSC05852 · 索尼 A7C II · 原生 Bayer 标靶裁剪 · 无需上传文件")
+    elif kind=="合成测试图":
+        scene=st.selectbox("测试场景",list(SCENES),format_func=SCENES.get)
+        size=st.select_slider("图像尺寸",[256,512,768,1024],value=512)
+        noise=st.slider("噪声 σ（线性）",0.,.04,0.,.002,format="%.3f")
+    else:
+        types=["arw","dng","nef","cr2","cr3","raf","rw2","orf","pef"] if kind=="真实相机 RAW" else ["png","jpg","jpeg","tif","tiff"]
+        upload=st.file_uploader("选择文件",type=types,max_upload_size=150)
+        if upload:
+            content=upload.getvalue()
+    if kind in ("合成测试图","RGB 图像重新采样"):
+        pattern=st.selectbox("Bayer 排列",PATTERNS)
+    st.divider()
+    st.markdown("**02 / 算法**")
+    stamp=DEFAULT_CHECKPOINT.stat().st_mtime_ns if DEFAULT_CHECKPOINT.is_file() else 0
+    info=neural_status(stamp)
+    options=list(ALGORITHMS)+(["cnn"] if info["available"] else [])
+    methods=st.multiselect("同步比较",options,default=options,format_func=label)
+    if info["available"]:
+        st.caption(f"CNN · {info['parameters']:,} 参数 · {info['device'].upper()} · {info.get('steps','?')} 步过程纹理训练")
+    else:
+        st.caption("CNN 未启用：需要 PyTorch 和训练权重。详情见 README。")
+    st.divider()
+    st.markdown("**03 / 管线控制**")
+    blc=st.checkbox("黑电平扣除 BLC",value=True)
+    black_offset=st.slider("黑电平偏移 / DN",-128,128,0,8) if kind!="RGB 图像重新采样" else 0
+    wb_on=st.checkbox("白平衡增益",value=True)
+    with st.expander("白平衡 / 曝光"):
+        wr=st.slider("R gain",.25,4.,1.,.05)
+        wg=st.slider("G gain",.25,4.,1.,.05)
+        wb=st.slider("B gain",.25,4.,1.,.05)
+        exposure=st.slider("显示曝光 / EV",-3.,3.,0.,.25)
+    ccm_on=st.checkbox("色彩校正矩阵 CCM",value=True)
+    tone=st.selectbox("Tone mapping",["clip","reinhard"],format_func=lambda x:{"clip":"Clip / 线性截断","reinhard":"Reinhard / 高光压缩"}[x])
+    transfer=st.selectbox("显示传递函数",["sRGB","Gamma","Linear"])
+    gamma=st.slider("Gamma 值",1.,3.,2.2,.1) if transfer=="Gamma" else 2.2
+    sample_curve=st.checkbox("样例：共同亮度曲线，对照索尼成片",value=True) if kind==SAMPLE_KIND else False
+    st.caption("全部算法共享同一输入和处理参数。曝光、Tone、Gamma 只影响显示，不影响线性域评分。")
+
+st.markdown('<div class="eyebrow">COMPUTATIONAL PHOTOGRAPHY / EXPERIMENT 001</div>',unsafe_allow_html=True)
+st.title("从 Bayer，到每一个像素。")
+st.markdown('<div class="intro">拆开相机里的黑盒。对同一份传感器数据切换重建算法，在同步像素视图中检查细节、拉链伪影、伪色与摩尔纹。</div>',unsafe_allow_html=True)
+st.markdown('<div class="pipeline"><span>RAW</span> → <span>BLC</span> → <span>LINEARIZE</span> → <span>WB</span> → <b>DEMOSAIC</b> → <span>CCM</span> → <span>TONE / GAMMA</span></div>',unsafe_allow_html=True)
+
+if kind in ("真实相机 RAW","RGB 图像重新采样") and content is None:
+    st.info("在左侧上传文件，或切换到合成测试图立即体验。RAW 只在本机内存中处理。")
+    st.stop()
+if not methods:
+    st.info("请至少选择一种去马赛克算法。")
+    st.stop()
+try:
+    full=load_source(kind,content,scene,size,pattern,noise)
+except Exception as exc:
+    st.error(f"读取失败：{exc}")
+    st.stop()
+
+full_h,full_w=full.data.shape
+source_id=hashlib.blake2b(content or f"{kind}:{scene}:{size}:{pattern}:{noise}".encode(),digest_size=12).hexdigest()
+st.subheader("选择处理区域")
+source_name=full.metadata["name"] if kind==SAMPLE_KIND else (SCENES[scene] if kind=="合成测试图" else upload.name)
+coordinate_name="标靶内坐标" if kind==SAMPLE_KIND else "原图坐标"
+st.caption(f"当前图像：{source_name} · {full_w} × {full_h} · {full.pattern}。在下方预览中点击或拖动绿色选框，选择要比较的位置。")
+if kind==SAMPLE_KIND:
+    st.caption("内置样例仅包含中心 ISO 12233 标靶。算法直接处理裁剪后的真实 Bayer 数据，索尼输出作为显示参照。")
+a,b,c,d=st.columns([1.4,1,1,.7],vertical_alignment="bottom")
+roi_size=a.selectbox("处理 ROI 边长（保留原始像素，不缩放）",[256,512,768,1024],index=1,key="roi_size")
+if st.session_state.get("_roi_source_id")!=source_id:
+    st.session_state["_roi_source_id"]=source_id
+    center_roi(full_w,full_h)
+rx,ry=aligned_position(st.session_state.get("roi_x",0),st.session_state.get("roi_y",0),full_w,full_h,roi_size)
+st.session_state["roi_x"],st.session_state["roi_y"]=rx,ry
+rx=int(b.number_input("ROI 左上角 X（偶数）",0,max(0,(full_w-min(roi_size,full_w))//2*2),step=2,key="roi_x"))
+ry=int(c.number_input("ROI 左上角 Y（偶数）",0,max(0,(full_h-min(roi_size,full_h))//2*2),step=2,key="roi_y"))
+d.button("选框居中",on_click=center_roi,args=(full_w,full_h),width="stretch")
+canvas_key=f"roi_canvas_{source_id}"
+roi_selector(overview_preview(full),source_id,full_w,full_h,roi_size,rx,ry,canvas_key,
+             on_change=lambda:receive_roi(canvas_key,source_id,full_w,full_h))
+st.caption(f"当前处理范围：X {rx}–{min(rx+roi_size,full_w)}，Y {ry}–{min(ry+roi_size,full_h)}（{coordinate_name}）。预览仅作定位，下方所有算法比较同一选区。")
+if roi_size>=full_w and roi_size>=full_h:
+    st.caption("选框已覆盖整张图；选择更小的 ROI 边长即可移动选框。")
+
+with st.expander(f"传感器 / CCM / 线性化  ·  {full_w} × {full_h}  ·  {full.pattern}"):
+    st.caption("RAW 以传感器原方向显示，保留 CFA 相位；不应用相机旋转、镜头校正、厂商色彩风格。")
+    st.caption(full.metadata.get("ccm_note",""))
+    custom=st.checkbox("手动覆盖 CCM")
+    ccm_text=st.text_area("CCM / 3×3 JSON",json.dumps(full.ccm.tolist()),disabled=not custom,height=90)
+    lut_text=st.text_input("可选：归一化 post-BLC 线性化 LUT / JSON 数组",placeholder="例如 [0, 0.2, 0.5, 0.8, 1]")
+    st.caption("LibRaw 解码后的数据默认按线性处理。不会把相机 tone_curve 误用为 RAW 线性化 LUT；压缩编码的展开由 LibRaw 完成。")
+    st.json({**full.metadata,"black_2x2":list(map(float,full.black)),"white_2x2":list(map(float,full.white)),"wb_2x2":list(map(float,full.wb))},expanded=False)
+
+try:
+    frame=full.crop(rx,ry,roi_size)
+    if custom:
+        frame.ccm=np.asarray(json.loads(ccm_text),np.float32)
+    lut=tuple(json.loads(lut_text)) if lut_text.strip() else None
+    curve=tuple(full.metadata["sample_luminance_curve"]) if sample_curve else None
+    cfg=PipelineConfig(blc,float(black_offset),wb_on,(wr,wg,wb),exposure,ccm_on,tone,transfer,gamma,lut,luminance_curve=curve)
+    with st.spinner("正在重建同一份 Bayer 数据…"):
+        results=run_comparison(frame,cfg,tuple(methods),stamp)
+    truth=expected_reference(frame,cfg)
+    scores={m:quality(r["linear_rgb"],truth) for m,r in results.items()}
+except Exception as exc:
+    st.error(f"处理失败：{exc}")
+    st.stop()
+
+cols=st.columns(4)
+cols[0].metric("输入 / CFA",frame.pattern,f"{frame.data.shape[1]} × {frame.data.shape[0]} ROI",delta_color="off")
+cols[1].metric("同屏对比",f"{len(results):02d}","相同输入 · 相同色彩管线",delta_color="off")
+valid=[(m,s["psnr_db"]) for m,s in scores.items() if s["psnr_db"] is not None]
+best=max(valid,key=lambda x:x[1]) if valid else None
+cols[2].metric("最高 PSNR / 线性 RGB",f"{best[1]:.2f} dB" if best else "N/A",label(best[0]) if best else "真实 RAW 无配对真值",delta_color="off")
+cols[3].metric("像素放大镜","400%","拖动同步 / 最近邻",delta_color="off")
+st.write("")
+tabs=st.tabs(["◈  像素比较","▦  原生 CFA 通道","↳  管线检查","◷  质量与速度","↓  导出与资料"])
+
+with tabs[0]:
+    mode=st.radio("比较内容",["重建图像","误差 ×6"],horizontal=True,label_visibility="collapsed")
+    images={label(m):r["display"] for m,r in results.items()}
+    if mode=="误差 ×6":
+        if truth is None:
+            st.warning("当前输入或管线设置没有匹配的 RGB 真值，无法生成误差图。")
+        else:
+            images={label(m):np.clip(np.abs(r["linear_rgb"]-truth)*6,0,1) for m,r in results.items()}
+    if truth is not None and mode=="重建图像":
+        images["Reference / 真值"]=render(truth,cfg)
+    if kind==SAMPLE_KIND and mode=="重建图像":
+        sony=sony_sample_reference()[ry:ry+frame.data.shape[0],rx:rx+frame.data.shape[1]]
+        images={"Sony Edit / 成片参照（配准预览）":sony,**images}
+    components.html(viewer_html(images),height=900 if len(images)>4 else 680,scrolling=True)
+    if kind==SAMPLE_KIND:
+        st.caption("索尼成片参照经过几何配准，仅供同位置观察，不是评分真值；共同亮度曲线只作用于显示。索尼成片不随管线滑块改变。")
+        with st.expander("样例：索尼与五种算法的原生 400% 细节拼图"):
+            detail=st.selectbox("选择标靶细节",list(DETAILS),format_func=DETAILS.get)
+            st.image(str(detail_path(detail)),caption=DETAILS[detail],width="stretch")
+            st.caption("静态拼图保留各自原生像素，以对应中心点裁剪；索尼参照未做几何重采样。所有算法共用亮度曲线，无额外锐化/降噪。")
+    st.caption("AHD 为基于论文思路的教学复现；Tiny U-Net 是本地过程纹理训练的演示模型，不代表自然图像上的模型排名。")
+
+with tabs[1]:
+    st.subheader("一块 Bayer，四个原生采样平面")
+    st.caption("每张图为原生 1/2 宽、1/2 高采样网格，未经去马赛克。G1/G2 按 CFA 行优先出现顺序命名。")
+    wb_raw,stage_data=prepare(frame,cfg)
+    channel_source=st.radio("通道数据",["传感器 DN","归一化线性","白平衡后"],horizontal=True)
+    source={"传感器 DN":frame.data,"归一化线性":stage_data["Linear"],"白平衡后":wb_raw}[channel_source]
+    cfa_cols=st.columns(4)
+    green_idx=0
+    for i,color in enumerate(frame.pattern):
+        if color=="G":
+            green_idx+=1
+            name=f"G{green_idx}"
+        else:
+            name=color
+        ch=source[i//2::2,i%2::2]
+        vis=ch/float(max(frame.white)) if channel_source=="传感器 DN" else ch
+        tint=np.zeros((*ch.shape,3),np.float32)
+        tint[...,"RGB".index(color)]=np.clip(vis,0,1)**(1/2.2)
+        with cfa_cols[i]:
+            st.markdown(f"**{name}** · ({i//2}, {i%2})")
+            st.image(tint,width="stretch",clamp=True)
+            st.caption(f"{ch.shape[1]}×{ch.shape[0]} · min {ch.min():.4g} · max {ch.max():.4g}")
+            st.caption(f"mean {ch.mean():.4g} · σ {ch.std():.4g}")
+    st.caption("为便于观察，通道图采用固定 Gamma 2.2；数值统计始终来自所选原始数据。")
+
+with tabs[2]:
+    inspected=st.selectbox("检查算法",methods,format_func=label)
+    stages=results[inspected]["stages"]
+    stage_name=st.select_slider("选择处理阶段",list(stages),value="Display")
+    arr=stages[stage_name]
+    a,b=st.columns([2,1])
+    vis=arr/float(max(frame.white)) if stage_name=="BLC (DN)" else arr
+    a.image(np.clip(vis,0,1),caption=f"{stage_name} · 固定 0–1 显示范围",clamp=True,width="stretch")
+    b.dataframe(pd.DataFrame({"值":[str(arr.shape),str(arr.dtype),f"{arr.min():.6f}",f"{arr.max():.6f}",f"{arr.mean():.6f}",f"{100*np.mean(arr<0):.3f}%",f"{100*np.mean(arr>1):.3f}%"]},index=["shape","dtype","min","max","mean","< 0","> 1"]),width="stretch")
+    hist,edges=np.histogram(arr,bins=96,range=(0,float(max(frame.white)) if stage_name=="BLC (DN)" else 1))
+    b.bar_chart(pd.DataFrame({"count":hist},index=(edges[:-1]+edges[1:])/2),height=210)
+    st.caption("中间浮点值保留负值与超白值；仅显示阶段截断。CCM 可以产生负值，不能提前 clip 后再公平评测。")
+
+with tabs[3]:
+    st.subheader("质量与代价，同时看")
+    st.caption("PSNR / SSIM：线性 RGB，data_range=1，剔除四周 8px，输出不预先截断。Chroma RMSE：R−G/B−G 相对真值的误差。")
+    if truth is None:
+        st.info("没有匹配真值：真实 RAW、关闭 BLC、自定义线性化或黑电平偏移时，质量指标显示 N/A。")
+    if min(frame.data.shape)<23:
+        st.info("ROI 太小，剔除 8px 边界后无法计算 7×7 SSIM；质量指标显示 N/A。")
+    rows=[]
+    for m in methods:
+        rows.append({"算法":label(m),"PSNR / dB":scores[m]["psnr_db"],"SSIM":scores[m]["ssim"],
+                     "Chroma RMSE ↓":scores[m]["chroma_rmse"],"本次去马赛克 / ms":results[m]["timing"]["demosaic_ms"],
+                     "整条管线 / ms":results[m]["timing"]["total_ms"]})
+    st.dataframe(pd.DataFrame(rows),hide_index=True,width="stretch")
+    if st.button("运行耗时基准 · 预热 1 次 / 重复 3 次",type="primary"):
+        with st.spinner("测量中；不包含导入、权重载入和首次 CUDA 初始化…"):
+            raw,_=prepare(frame,cfg)
+            measurements={m:benchmark(raw,frame.pattern,m) for m in methods}
+        st.session_state["benchmark"]={"signature":(kind,scene,size,noise,stamp,frame.data.shape,tuple(methods),rx,ry,repr(cfg),hash(content) if content else None),"values":measurements}
+    sig=(kind,scene,size,noise,stamp,frame.data.shape,tuple(methods),rx,ry,repr(cfg),hash(content) if content else None)
+    bench=st.session_state.get("benchmark",{})
+    if bench.get("signature")==sig:
+        st.dataframe(pd.DataFrame([{"算法":label(m),**v} for m,v in bench["values"].items()]),hide_index=True,width="stretch")
+        st.bar_chart(pd.DataFrame({"median ms":{label(m):v["median_ms"] for m,v in bench["values"].items()}}))
+    st.caption("传统算法：NumPy/SciPy CPU；CNN：PyTorch，优先 CUDA，包含 CPU→GPU、分块及结果回传。跨设备耗时不能视为纯算法复杂度比较。")
+
+with tabs[4]:
+    st.subheader("让实验可以复现")
+    export_sig=(kind,scene,size,noise,stamp,frame.data.shape,tuple(methods),rx,ry,repr(cfg),ccm_text if custom else None,hash(content) if content else None)
+    if st.button("打包当前实验"):
+        manifest={"pattern":frame.pattern,"metadata":frame.metadata,"config":asdict(cfg),
+                  "ccm":frame.ccm.tolist(),"black":list(map(float,frame.black)),"white":list(map(float,frame.white)),
+                  "wb":list(map(float,frame.wb)),"metrics":scores,"timing":{m:r["timing"] for m,r in results.items()},
+                  "metric_domain":"linear RGB, range=1, 8px border excluded; no clipping", "cnn":info}
+        st.session_state["export"]={"signature":export_sig,"data":experiment_zip(frame,results,manifest)}
+    if st.session_state.get("export",{}).get("signature")==export_sig:
+        st.download_button("下载实验 ZIP",st.session_state["export"]["data"],"mini-isp-experiment.zip","application/zip")
+    st.caption("PNG：8-bit 显示图；TIFF：0–1 截断的 16-bit 线性 RGB；NPY：保留负值、超白值的 float32。ZIP 包含 Bayer 输入和配置。")
+    st.markdown("""**阅读与实现依据**
+
+- [MHC 原始论文 · Microsoft Research (2004)](https://www.microsoft.com/en-us/research/publication/high-quality-linear-interpolation-for-demosaicing-of-bayer-patterned-color-images/)
+- [MHC 分析 · IPOL (2011)](https://www.ipol.im/pub/art/2011/g_mhcd/)
+- [AHD · Hirakawa & Parks (2005)](https://doi.org/10.1109/TIP.2004.838691)
+- [Deep Joint Demosaicking and Denoising · Gharbi et al. (2016)](https://groups.csail.mit.edu/graphics/demosaicnet/)
+- [RawTherapee 算法文档：AMaZE / RCD / DCB / LMMSE / IGV](https://rawpedia.rawtherapee.com/Demosaicing)
+
+本项目 CNN 是独立的小型 U-Net 演示，不是 Gharbi 论文网络的复现。更多算法比较与限制见 `docs/algorithms.md`。
+""")

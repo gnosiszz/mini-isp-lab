@@ -1,0 +1,152 @@
+# ◈ Mini-ISP Lab
+
+一个可以运行、逐阶段检查、逐像素比较的 Bayer RAW 实验台。使用 Python / Streamlit；所有输入、图像处理与 CNN 推理均在本机完成。
+
+已实现 **Bilinear、Malvar–He–Cutler、Hamilton–Adams、AHD 教学版、Tiny U-Net** 五种重建方法。算法调研另覆盖 VNG、PPG、DCB、Menon/DDFAPD、RCD、AMaZE、LMMSE、IGV；这些扩展方法没有冒充已接入，详见 [调研与一手参考资料](docs/algorithms.md)。
+
+## 直接运行
+
+需要 Python 3.11–3.13。创建虚拟环境并安装依赖：
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\start.ps1
+```
+
+打开 [Mini-ISP Lab](http://127.0.0.1:8517)。默认载入 **DSC05852 的 ISO 12233 标靶样例**，无需上传文件或连接存储卡；也可切换合成场景。服务仅绑定 `127.0.0.1`。
+
+内置资源仅包含 **1792×1184 的标靶区域**：真实 Bayer 裁剪、相机黑白电平/WB/CCM、索尼标靶成片参照和五组原生 400% 细节拼图。没有打包整张场景照片或原始 ARW。样例坐标相对于标靶裁剪，可拖动选框、切换算法、查看 CFA 或导出。索尼参照不作为 PSNR/SSIM 真值；可关闭“共同亮度曲线”查看简化 ISP 的原始显示结果。
+
+![内置 ISO 12233 标靶样例](docs/results/iso12233_builtin_sample.jpg)
+
+也可直接启动：
+
+```powershell
+python run.py app
+```
+
+CNN 是可选依赖：根据 [PyTorch 官方安装说明](https://pytorch.org/get-started/locally/) 安装匹配本机硬件的版本，然后运行 `python run.py train --steps 700`。缺少 PyTorch 或权重时，界面仍可使用四种传统算法，不会把随机初始化网络当作模型结果。
+
+`run.py` 在虚拟环境中使用该环境内的依赖，不混用不同 Python ABI 的 wheel。
+
+## 实验内容
+
+```text
+rawpy / LibRaw 解包可见 Bayer 阵列
+    ↓
+逐采样位置 BLC → 归一化 / 可选线性化 LUT → WB（含独立 G1/G2）
+    ↓
+可切换的去马赛克算法
+    ↓
+3×3 CCM → 浮点线性 RGB ──────────→ PSNR / SSIM / Chroma RMSE
+    ↓
+显示 EV → Clip / Reinhard → sRGB / Gamma / Linear
+```
+
+- **同步像素视图**：100% / 200% / 400% / 800%，最近邻显示；总览点击定位，拖动任意面板同步平移，显示 RGB 读数。
+- **A/B 划分**：前两个所选算法共享坐标，用滑块逐像素观察差异。
+- **原生 CFA 通道**：独立查看 R/G1/G2/B 的原始半尺寸采样网格及统计。
+- **管线检查**：逐阶段图像、直方图、数据类型、负值与超白值比例；CCM、黑电平、WB、曝光、传递函数可修改。
+- **输入**：四类过程测试图、RGB 逆 sRGB 后重采样、LibRaw 支持的真实 Bayer RAW；相机 RAW 以传感器方向显示。
+- **自由选区**：主页面显示整图定位预览，点击任意位置或拖动绿色选框，松开后同步更新所有算法；可用方向键微调、精确输入 X/Y，或一键居中。ROI 边长 256–1024px，偶数原点，不对 RAW 缩放；切换图片、调整尺寸时自动限制选框范围。
+- **实验导出**：PNG 显示图、16-bit 线性 TIFF、无截断 float32 NPY、Bayer 输入、可用时的真值、配置与指标 JSON。
+
+浏览器验证的 A/B 视图：
+
+![Mini-ISP 网页预览](docs/results/app_preview.jpg)
+
+整图点击、拖动自由选择处理位置：
+
+![整图自由选区](docs/results/roi_selection.jpg)
+
+## 400% 细节对比
+
+每张图都使用相同的 96×96 源像素中心裁剪，以最近邻放大到 384×384。没有加入锐化或按算法分别调整对比度。图中的 AHD、Hamilton–Adams 是教学实现，Tiny U-Net 仅用过程纹理训练。
+
+织物：细纹理与伪色。
+
+![织物 400% 对比](docs/results/fabric_400pct.png)
+
+斜边：颜色拉链与边缘重建。
+
+![斜边 400% 对比](docs/results/edges_400pct.png)
+
+另有 [Zone plate](docs/results/zone_400pct.png)、[彩色边缘](docs/results/color_400pct.png)，以及可离线打开的 [交互对比 HTML](docs/results/interactive_comparison.html)。
+
+## 实测数据
+
+本机：Windows 11、Python 3.13.14、NumPy 2.5.4、PyTorch 2.13.0+cu130、RTX 4060 Laptop GPU。CPU 型号标识与完整依赖见 [原始结果](docs/results/benchmark.json) 和 [依赖快照](requirements-lock.txt)。
+
+条件：512×512、RGGB、14-bit 合成 Bayer、无额外噪声、identity WB/CCM、裁去 8px 边界。质量在线性 RGB 上计算，`data_range=1`，不预先截断过冲。耗时为去马赛克部分：预热 1 次，测量 5 次中位数；不含导入和首次加载。传统算法使用 CPU，CNN 使用 CUDA，CNN 包含打包、传输和回传，因此这些数值不是同硬件的算法复杂度结论。
+
+<!-- BENCHMARK:START -->
+| 场景 | 算法 | PSNR / dB ↑ | SSIM ↑ | 去马赛克 / ms ↓ |
+|---|---|---:|---:|---:|
+| 织物 | Bilinear | 17.77 | 0.6593 | 22.11 |
+| 织物 | MHC | 22.34 | 0.9033 | 17.96 |
+| 织物 | Hamilton–Adams | 18.21 | 0.8079 | 28.89 |
+| 织物 | AHD 教学版 | 21.14 | 0.9049 | 329.63 |
+| 织物 | Tiny U-Net 演示 | 19.63 | 0.8178 | 79.56 |
+| 斜边 | Bilinear | 27.26 | 0.9772 | 22.86 |
+| 斜边 | MHC | 34.64 | 0.9924 | 19.01 |
+| 斜边 | Hamilton–Adams | 42.50 | 0.9990 | 29.74 |
+| 斜边 | AHD 教学版 | 46.93 | 0.9996 | 239.32 |
+| 斜边 | Tiny U-Net 演示 | 31.40 | 0.9858 | 102.07 |
+<!-- BENCHMARK:END -->
+
+全部四场景结果：[Markdown 表格](docs/results/benchmark.md) / [CSV](docs/results/benchmark.csv) / [JSON](docs/results/benchmark.json)。彩色锐利边缘上，双线性 PSNR 为 30.34 dB，MHC 为 27.18 dB；没有人为筛掉不符合预期的场景。排序受频率、颜色相关性和训练分布影响。
+
+真实 RAW 没有配对 RGB 真值，PSNR/SSIM 显示 N/A。用户修改 WB/CCM 时同步变换合成真值；BLC 消融、非零黑电平偏移、自定义 LUT 或 G1/G2 增益不一致时不报告不匹配的质量分数。显示曝光、Tone 和 Gamma 不改变评分。
+
+## 神经模型
+
+`mini_isp/neural.py` 的 Tiny U-Net 共 **59,811 参数**。9 通道输入包含稀疏 RGB、CFA mask 和双线性基线；网络预测缺失颜色的残差，hard mask 保留已测量采样。推理采用 384px tile、32px halo，支持 CPU 和 CUDA。
+
+已附本地生成的 `models/procedural_demo.pt` 与 [训练记录](models/procedural_demo.json)：700 步、batch 8、seed 20261115，训练数据为随机方向波纹、斜边与渐变，不读取用户照片。checkpoint SHA256：
+
+```text
+7739ec39176f94b6adb90fd0136316984b3d9e1ff0224a437e353e6354267b71
+```
+
+它是可以训练、载入、分块推理和量化比较的神经网络演示；没有自然图像预训练，也不声称复现 DemosaicNet 或取得 SOTA。固定合成评测不能证明真实 RAW 泛化能力。训练后的权重较小，在当前目录保留；`.gitignore` 默认排除二进制权重，若发布仓库可用 release asset 或单独显式追踪。
+
+## 复现与验证
+
+```powershell
+python run.py test
+python run.py train --steps 700 --seed 20261115
+python run.py report --size 512 --repeats 5
+```
+
+`report` 重新生成数据表、每算法 PNG、400% 拼图与独立交互 HTML。改变权重后需要重新生成报告，不要把旧表格当作新模型测量值。
+
+测试覆盖：四种 CFA 的常色和线性斜坡重建、90° 旋转一致性、测量值保留、MHC 脉冲响应、黑白电平与独立绿色增益、CCM 矩阵方向、显示与评测分离、CNN 奇数尺寸与 tile 接缝、真实 LibRaw 解码入口的四种 CFA DNG 回读、可重新打开的 TIFF/NPY/ZIP、Streamlit 控件/基准/导出。另已在浏览器操作 400% 倍率、A/B 划分和同步拖动。
+
+真实相机格式的兼容性以本机 LibRaw 支持为准。本轮自动化解码验证使用自行生成的 DNG，未对所有品牌的 RAW 做兼容性测试。X-Trans、Quad/Nona Bayer、Foveon 不在此版支持范围。相机颜色是可解释的近似 CCM 管线，没有厂商 profile、双光源标定、完整 DNG opcode、降噪或镜头校正；不能视为商业 RAW 显影器的色彩替代。
+
+## 代码地图
+
+```text
+app.py                 Streamlit 控制台与实验导出
+mini_isp/
+  algorithms.py        算法注册表与四种传统重建
+  pipeline.py          RawFrame / PipelineConfig / 显式处理阶段
+  sources.py           rawpy 导入、合成图、RGB remosaic、CCM
+  neural.py            小型 U-Net、权重验证与分块推理
+  metrics.py           线性域质量与预热后耗时
+  viewer.html          同步 canvas 像素视图
+  roi.py               整图定位预览、CFA 对齐与选区回传
+  roi_component/       点击/拖动选择原图处理位置
+  samples.py           加载独立的内置标靶 RAW 样例及索尼参照
+assets/samples/        仅标靶区域的便携数据，不依赖完整照片/ARW
+  export.py            实验归档与非有限值 JSON 处理
+train.py               可复现的过程纹理训练
+report.py              数据表与对比图生成
+tests/                 数值、解码、模型、导出与应用测试
+docs/algorithms.md     算法调研、实现差异与一手引用
+```
+
+扩展算法只需实现 `fn(bayer_float32, pattern) -> linear_camera_rgb` 并注册到 `ALGORITHMS`，即可共享输入、WB/CCM、可视化和评测。尽量保留原始 CFA 采样，不在输出前隐藏 clip、锐化、降噪或自动亮度。
+
+可据实写入简历的描述：实现模块化 RAW ISP 实验台，支持五种去马赛克方法、四种 Bayer 排列、400% 同步像素比较、线性域 PSNR/SSIM 与可复现基准；独立实现 MHC/AHD 教学算法，训练 59.8K 参数残差 U-Net，并验证采样一致性与分块推理接缝。

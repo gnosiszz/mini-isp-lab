@@ -1,0 +1,70 @@
+{
+  "id": "dsc05852-iso12233-v1",
+  "shape": [
+    1184,
+    1792
+  ],
+  "pattern": "RGGB",
+  "black": [
+    512.0,
+    512.0,
+    512.0,
+    512.0
+  ],
+  "white": [
+    15360.0,
+    15360.0,
+    15360.0,
+    15360.0
+  ],
+  "wb": [
+    2.4541015625,
+    1.0,
+    1.0,
+    1.64453125
+  ],
+  "ccm": [
+    [
+      1.6360617876052856,
+      -0.44861873984336853,
+      -0.18744300305843353
+    ],
+    [
+      -0.11516476422548294,
+      1.4889707565307617,
+      -0.37380602955818176
+    ],
+    [
+      -0.004740227945148945,
+      -0.32360124588012695,
+      1.3283414840698242
+    ]
+  ],
+  "camera": "SONY ILCE-7CM2",
+  "shot": {
+    "ISO": 200.0,
+    "shutter": 0.019999999552965164,
+    "aperture": 2.0,
+    "focal_length": 50.0,
+    "timestamp": "2026-11-14T12:50:19",
+    "lens": "Viltrox 50mm F2.0 FE"
+  },
+  "original_jpeg_box": [
+    2560,
+    1680,
+    4352,
+    2864
+  ],
+  "original_raw_origin": [
+    2572,
+    1688
+  ],
+  "luminance_curve": [
+    1.2473629374421284,
+    1.2177525984399062
+  ],
+  "source_raw_sha256": "88a417092a06bbef8510969c3e1eb4f78126271c322666d248c538757d8e2eec",
+  "crop_sha256": "eff56d90a250652ca02138e0be7bf47b24cba3bcdb064239c8de320ee58d2b5e",
+  "sony_reference_is_ground_truth": false,
+  "description": "Only the ISO 12233 chart crop is bundled. Full scene and original ARW are not needed."
+}

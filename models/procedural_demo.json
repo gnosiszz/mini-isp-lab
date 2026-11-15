@@ -1,0 +1,42 @@
+{
+  "training": "Procedural-only demo; not a natural-image pretrained model",
+  "seed": 20261115,
+  "steps": 700,
+  "batch": 8,
+  "seconds": 8.64265150000574,
+  "loss_history": [
+    {
+      "step": 1,
+      "loss": 0.020618613809347153
+    },
+    {
+      "step": 101,
+      "loss": 0.01092680636793375
+    },
+    {
+      "step": 201,
+      "loss": 0.01045187097042799
+    },
+    {
+      "step": 301,
+      "loss": 0.01782955601811409
+    },
+    {
+      "step": 401,
+      "loss": 0.011070983484387398
+    },
+    {
+      "step": 501,
+      "loss": 0.009524241089820862
+    },
+    {
+      "step": 601,
+      "loss": 0.009916171431541443
+    },
+    {
+      "step": 700,
+      "loss": 0.008890694007277489
+    }
+  ],
+  "training_data": "Random oriented sine waves, slanted edges, gradients; four CFA phases"
+}
