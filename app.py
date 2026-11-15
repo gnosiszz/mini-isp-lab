@@ -254,7 +254,7 @@ best=max(valid,key=lambda x:x[1]) if valid else None
 cols[2].metric("最高 PSNR / 线性 RGB",f"{best[1]:.2f} dB" if best else "N/A",label(best[0]) if best else "真实 RAW 无配对真值",delta_color="off")
 cols[3].metric("像素放大镜","400%","拖动同步 / 最近邻",delta_color="off")
 st.write("")
-tabs=st.tabs(["◈  像素比较","▦  原生 CFA 通道","↳  管线检查","◷  质量与速度","↓  导出与资料"])
+tabs=st.tabs(["◈  像素比较","▦  原生 CFA 通道","🔬  成像显微镜","◷  质量与速度","↓  导出与资料"])
 
 with tabs[0]:
     mode=st.radio("比较内容",["重建图像","误差 ×6"],horizontal=True,label_visibility="collapsed")
