@@ -5,3 +5,6 @@ rawpy>=0.24,<0.29
 scikit-image>=0.25,<0.27
 streamlit>=1.45,<2
 tifffile>=2025.1
+colour-demosaicing==0.2.6
+colour-science==0.4.6
+opencv-python-headless>=4.10,<5

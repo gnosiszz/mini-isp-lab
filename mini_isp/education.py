@@ -29,7 +29,7 @@ STAGE_GUIDE = {
         "title": "去马赛克：从邻居估算缺失的两个颜色",
         "purpose": "每个位置只实测了一个颜色。算法利用周围像素的方向、梯度或局部相似性，补出另外两个颜色，形成每像素都有 R、G、B 的图像。",
         "formula": "(R,G,B) = 估计值；当前位置实测的 CFA 分量保持不变",
-        "note": "Bilinear 用邻域加权平均；MHC 用 5×5 线性滤波器；Hamilton–Adams 沿梯度较小的方向插值；AHD 比较水平/垂直候选的同质性；Tiny U-Net 是本项目的过程纹理演示模型。",
+        "note": "Bilinear 用邻域加权平均；MHC 用 5×5 滤波；Hamilton–Adams 沿梯度较小方向插值；AHD 比较候选同质性；Menon 用方向滤波、后验决策及可选修正；EA 使用边缘方向，VNG 按梯度选择方向。OpenCV EA/VNG 分别经过 16/8 位量化；Tiny U-Net 为过程纹理演示模型。",
     },
     "CCM": {
         "title": "色彩校正矩阵：把相机颜色映射到显示颜色空间",

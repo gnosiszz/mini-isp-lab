@@ -8,16 +8,23 @@
 | Malvar–He–Cutler, 2004 | 固定 5×5 滤波器，在双线性估计上加入跨通道二阶梯度修正 | 速度与清晰度、锐利边缘过冲 | 按论文系数独立实现 |
 | Hamilton–Adams | 一阶差分与二阶差分决定水平/垂直绿色插值，再插值色差 | 边缘方向判断、方向误判造成的纹理伪色 | 方向绿色 + 双线性色差的教学实现 |
 | AHD, 2005 | 构造 H/V 候选；在感知空间比较局部同质性；抑制色差伪影 | 斜边、细线、方向选择、计算代价 | 教学复现，详见下文 |
-| VNG / VNG4 | 按局部梯度选择多个插值方向 | 平坦区和噪声、细节锐度 | 已调研，未冒充已实现 |
+| VNG / VNG4 | 按局部梯度选择多个插值方向 | 平坦区和噪声、细节锐度 | 接入 OpenCV VNG（8 位估计）；不是 VNG4 |
+| OpenCV Edge-Aware | 依梯度选择绿色插值方向 | 快速方向插值、细线与边缘 | OpenCV EA（16 位估计） |
 | PPG | 分组估计像素颜色，使用边缘信息 | 速度、方向伪影 | 已调研；可经 LibRaw 独立研究 |
 | DCB | 迭代校正颜色与方向估计 | 细纹、色差修正强度 | 已调研；LibRaw 有独立实现 |
-| Menon / DDFAPD, 2007 | 方向滤波后作后验方向决策，加入修正步骤 | 方向判断与色差稳定性 | 已调研；未实现 |
+| Menon / DDFAPD, 2007 | 方向滤波后作后验方向决策，加入修正步骤 | 方向判断与色差稳定性 | Colour Demosaicing 0.2.6；含修正与不含修正两个选项 |
 | RCD | 低通域比例修正，并使用多个方向梯度 | 圆形边缘、星点、过冲 | 已调研；作者公开实现 |
 | AMaZE | 多步边缘与别名控制，关注拉链伪影 | 低噪声细节、高频纹理、运算成本 | 已调研；RawTherapee 有实现 |
 | LMMSE / IGV | 利用局部统计或方差推断缺失采样 | 噪声与重建误差的相互作用 | 已调研；RawTherapee 有实现 |
 | CNN / U-Net | 从训练对学习重建缺失颜色 | 训练域偏移、伪纹理、数据一致性 | 独立 59,811 参数残差 U-Net，附真实训练权重 |
 
 ## 本项目的 AHD 边界
+
+2026-12-09 新增 Menon/DDFAPD（含修正及无修正）、OpenCV EA、OpenCV VNG 四个选项，总计八个传统选项与一个 CNN 选项。Menon 的两个选项是同一算法的修正步骤消融。
+
+外部后端在输入周围补 8px、reflect 延拓，以偶数偏移保持 CFA 相位，计算后裁掉补边。Menon 使用 Colour Demosaicing 的 float64 运算，转为 float32 输出；所有后端恢复当前位置的实测 CFA 分量。OpenCV EA/VNG 接口分别采用 uint16/uint8；用 ROI 实际最小/最大值仿射编码，恢复尺度后输出浮点值，不直接把输入截到 0–1。缺失分量仍受整数舍入、整数饱和与 ROI 自适应范围影响；VNG 不适合当作原生高位深重建的等价比较。版本、位数、修正设置写入实验 manifest，时间包含编码/反变换与补边成本。已用常色、四种 CFA、奇数尺寸、超白/负值样本及库输出对照检查适配器。
+
+实现依据：[Colour Menon 接口](https://colour-demosaicing.readthedocs.io/en/latest/generated/colour_demosaicing.demosaicing_CFA_Bayer_Menon2007.html)、[OpenCV 接口](https://docs.opencv.org/4.x/d8/d01/group__imgproc__color__conversions.html)、[OpenCV demosaicing 源码](https://github.com/opencv/opencv/blob/4.x/modules/imgproc/src/demosaicing.cpp)。通过已安装库调用，不复制第三方源码；Colour Demosaicing 为 BSD-3-Clause，OpenCV 保留其发行包与源码中的许可证声明。
 
 实现保留 AHD 的主要可解释环节：
 
@@ -43,7 +50,7 @@ Hamilton–Adams 也保留教学标记：绿色方向选择遵循该思路，后
 - BLC：每个 2×2 采样位置独立扣除黑电平；`(DN−black)/(white−black)` 得到归一化线性量。
 - 线性化：LibRaw 负责文件编码解包；默认 identity。用户可加载单调、归一化的 post-BLC LUT。相机 `tone_curve` 不是可任意当作逆响应使用的 LUT。没有完整解析所有 DNG opcode 或自定义压缩响应。
 - WB：保留 G1/G2 独立增益；额外 RGB 增益乘在传感器域。不开启隐含自动亮度。
-- 去马赛克：所有算法接收同一 float32 Bayer 平面，不在此阶段截断负值与超白值。
+- 去马赛克：所有算法接收同一 float32 Bayer 平面；自写算法和 Menon 保留浮点范围，OpenCV 适配器的整型范围与量化限制见上文。
 - CCM：从 LibRaw `cam_xyz` 系数构造 camera-from-sRGB，逐行归一化后求逆，参照 dcraw 的 `cam_xyz_coeff` 思路。它是近似日光校正，缺少双光源插值、色适应与相机风格；允许手动输入 3×3 矩阵。缺失或奇异矩阵明确回退 identity。
 - 显示：可选 EV、Clip/Reinhard、精确分段 sRGB、Gamma 或 Linear。真实 RAW 保留传感器方向；不应用 EXIF 旋转，以免混淆 CFA 坐标。
 - 边界：使用不改变 CFA 奇偶相位的 mirror 延拓。评测裁去 8px。
@@ -71,4 +78,4 @@ PSNR 和 SSIM 在 CCM 后、显示处理前的线性 RGB 计算，固定 data_ra
 - [LibRaw 数据结构](https://github.com/LibRaw/LibRaw/blob/master/doc/API-datastruct.html)
 - [LibRaw cam_xyz_coeff 实现](https://github.com/LibRaw/LibRaw/blob/master/src/utils/utils_dcraw.cpp)
 
-代码是依据方法说明独立编写，没有复制第三方 demosaic 源码。第三方参考实现有各自的许可证，未来接入时需保留相应声明。
+NumPy/SciPy 核心算法依据方法说明独立编写；新增 Colour/OpenCV 算法通过库适配器调用，没有复制第三方 demosaic 源码。依赖发行包保留各自的许可证。

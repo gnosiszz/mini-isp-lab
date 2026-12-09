@@ -1,4 +1,4 @@
-"""Independent NumPy/SciPy implementations, using reflected CFA-safe borders.
+"""NumPy/SciPy algorithms and explicit Colour/OpenCV adapters, CFA-safe borders.
 
 AHD is an educational implementation of directional candidates, CIELab
 homogeneity selection and iterative color-difference artifact suppression.
@@ -9,6 +9,7 @@ from typing import Callable
 
 import numpy as np
 from scipy.ndimage import convolve, median_filter
+from .extra_algorithms import menon_refined,menon_unrefined,opencv_ea,opencv_vng
 
 PATTERNS = ("RGGB", "BGGR", "GRBG", "GBRG")
 
@@ -158,6 +159,10 @@ ALGORITHMS = {
     "mhc": Algorithm("Malvar–He–Cutler", mhc, "5×5 梯度校正线性滤波 · ICASSP 2004"),
     "ha": Algorithm("Hamilton–Adams", hamilton_adams, "二阶梯度方向选择 + 色差插值 · 教学实现"),
     "ahd": Algorithm("AHD", ahd, "H/V 候选 → Lab 同质性 → 色差抑制 · 教学复现"),
+    "menon": Algorithm("Menon / DDFAPD", menon_refined, "Colour Demosaicing · 方向滤波与后验决策 + 修正 · float64 → float32"),
+    "menon_no_refine": Algorithm("Menon / 无修正", menon_unrefined, "Menon 同一算法关闭 refining step · 消融对照"),
+    "opencv_ea": Algorithm("OpenCV Edge-Aware / 16-bit", opencv_ea, "OpenCV EA · ROI 仿射量化至 16 位后重建；恢复实测点"),
+    "opencv_vng": Algorithm("OpenCV VNG / 8-bit", opencv_vng, "OpenCV VNG · 仅 8 位估计，含量化及整数饱和误差；恢复实测点"),
 }
 
 
@@ -168,3 +173,21 @@ def demosaic(raw, pattern, method, checkpoint=None):
     if method not in ALGORITHMS:
         raise ValueError(f"Unknown algorithm: {method}")
     return ALGORITHMS[method].function(raw, pattern)
+
+
+def algorithm_info(method):
+    """Serializable backend and precision notes for experiment manifests."""
+    from importlib.metadata import version
+    info={"id":method,"name":ALGORITHMS[method].name if method in ALGORITHMS else "Tiny U-Net",
+          "description":ALGORITHMS[method].description if method in ALGORITHMS else "Procedural demo CNN"}
+    if method.startswith("menon"):
+        info.update(backend="colour-demosaicing",version=version("colour-demosaicing"),
+                    precision="float64 estimation, float32 output",refining_step=method=="menon")
+    elif method.startswith("opencv_"):
+        import cv2
+        info.update(backend="OpenCV",version=cv2.__version__,
+                    estimation_bits=8 if method=="opencv_vng" else 16,
+                    range_mapping="ROI min/max affine mapping; exact measured samples restored")
+    else:
+        info.update(backend="PyTorch" if method=="cnn" else "NumPy/SciPy",precision="float32")
+    return info

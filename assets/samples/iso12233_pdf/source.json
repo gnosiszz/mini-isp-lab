@@ -1,0 +1,26 @@
+{
+  "filename": "ISO_12233-reschart.pdf",
+  "sha256": "a1fd4cc763150eca220736cf8eaae47edaf08ff895e4674e2890b866c2027ffe",
+  "origin": "User-provided local Downloads PDF",
+  "page": 1,
+  "raster_dimensions": [
+    6000,
+    4000
+  ],
+  "renderer": "Poppler pdftoppm -scale-to 6000, default antialiasing; original aspect ratio, centered on white RGB 6000x4000 canvas; no bitmap upscaling",
+  "attribution": "Drawn by Stephen H. Westin, copyright Cornell University (as printed on page)",
+  "purpose": "PDF-rendered sRGB remosaic reference, not registered real-camera ground truth",
+  "chart_content_box": [
+    0,
+    125,
+    6000,
+    3875
+  ],
+  "padding": {
+    "left": 0,
+    "top": 125,
+    "right": 0,
+    "bottom": 125
+  },
+  "raster_sha256": "b186c75a5cafe23d003c7e52350addac8a8915c57f909b95a86564ad4359ce07"
+}

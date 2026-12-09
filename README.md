@@ -2,7 +2,9 @@
 
 一个可以运行、逐阶段检查、逐像素比较的 Bayer RAW 实验台。使用 Python / Streamlit；所有输入、图像处理与 CNN 推理均在本机完成。
 
-已实现 **Bilinear、Malvar–He–Cutler、Hamilton–Adams、AHD 教学版、Tiny U-Net** 五种重建方法。算法调研另覆盖 VNG、PPG、DCB、Menon/DDFAPD、RCD、AMaZE、LMMSE、IGV；这些扩展方法没有冒充已接入，详见 [调研与一手参考资料](docs/algorithms.md)。
+可选 **Bilinear、Malvar–He–Cutler、Hamilton–Adams、AHD 教学版、Menon/DDFAPD、Menon 无修正版、OpenCV Edge-Aware、OpenCV VNG、Tiny U-Net** 共九个重建选项（含 Menon 的一个消融变体）。前四项独立实现；Menon 使用 Colour Demosaicing 0.2.6，EA/VNG 使用 OpenCV。PPG、DCB、RCD、AMaZE、LMMSE、IGV 仍为调研项，详见 [实现与参考资料](docs/algorithms.md)。
+
+**整数后端的比较限制**：OpenCV EA 使用 16 位，VNG 仅支持 8 位。适配器将当前 ROI 实际范围（包括负值和超白值）仿射映射到整数，再反变换恢复尺度；原始实测 CFA 分量精确保留，缺失分量含量化与整数饱和误差。量化范围会随 ROI 改变，因此这些结果不等于原生浮点或原生相机位深的同名算法。导出 manifest 包含库版本、量化位数与 Menon 修正设置。静态五算法拼图保留为早期快照；实时比较支持所有新选项。
 
 ## 直接运行
 
@@ -18,6 +20,8 @@ python -m venv .venv
 
 内置资源仅包含 **1792×1184 的标靶区域**：真实 Bayer 裁剪、相机黑白电平/WB/CCM、索尼标靶成片参照和五组原生 400% 细节拼图。没有打包整张场景照片或原始 ARW。样例坐标相对于标靶裁剪，可拖动选框、切换算法、查看 CFA 或导出。索尼参照不作为 PSNR/SSIM 真值；可关闭“共同亮度曲线”查看简化 ISP 的原始显示结果。
 
+在“像素比较”内可切换 **实拍 RAW / PDF 标靶原图**。PDF 来源为本机下载的 `ISO_12233-reschart.pdf`，图面署名 Stephen H. Westin / Cornell University，原 PDF、Poppler 渲染 PNG 与 SHA256 记录位于 `assets/samples/iso12233_pdf/`。PDF 页面直接从矢量渲染为长边 6000 像素，保持原比例居中放入 6000×4000 白色画布；空余区域补白，不拉伸。PDF 模式按这份完整画布取样，逆 sRGB 后生成 Bayer 数据；原图作为该栅格尺寸下的配对真值，同屏查看重建与误差。评分不代表镜头、印刷或相机系统的分辨率。实拍模式可展开 PDF 全貌，但不会直接与未配准的 PDF 计算质量分数。运行时无需 PDF 渲染依赖。
+
 **成像显微镜**按 RAW → BLC → 线性化 → 白平衡 → 去马赛克 → CCM → 显示编码逐步展示输入与输出。选择一个像素坐标后，可查看 CFA 颜色、该阶段的真实数值和 7×7 邻域的 20 倍最近邻放大图。显示预览会为 Bayer 单通道采样着伪彩，但不改动管线数值；镜头、光子统计和 ADC 采集在 RAW 进入前发生，因此会作为流程边界讲解，而不伪装成软件模拟结果。
 
 ![内置 ISO 12233 标靶样例](docs/results/iso12233_builtin_sample.jpg)
@@ -28,7 +32,7 @@ python -m venv .venv
 python run.py app
 ```
 
-CNN 是可选依赖：根据 [PyTorch 官方安装说明](https://pytorch.org/get-started/locally/) 安装匹配本机硬件的版本，然后运行 `python run.py train --steps 700`。缺少 PyTorch 或权重时，界面仍可使用四种传统算法，不会把随机初始化网络当作模型结果。
+CNN 是可选依赖：根据 [PyTorch 官方安装说明](https://pytorch.org/get-started/locally/) 安装匹配本机硬件的版本，然后运行 `python run.py train --steps 700`。缺少 PyTorch 或权重时，界面仍可使用八个传统重建选项，不会把随机初始化网络当作模型结果。
 
 `run.py` 在虚拟环境中使用该环境内的依赖，不混用不同 Python ABI 的 wheel。
 
@@ -132,7 +136,8 @@ python run.py report --size 512 --repeats 5
 ```text
 app.py                 Streamlit 控制台与实验导出
 mini_isp/
-  algorithms.py        算法注册表与四种传统重建
+  algorithms.py        算法注册表与四种独立传统重建
+  extra_algorithms.py  Menon / OpenCV 适配器
   pipeline.py          RawFrame / PipelineConfig / 显式处理阶段
   sources.py           rawpy 导入、合成图、RGB remosaic、CCM
   neural.py            小型 U-Net、权重验证与分块推理
@@ -151,4 +156,4 @@ docs/algorithms.md     算法调研、实现差异与一手引用
 
 扩展算法只需实现 `fn(bayer_float32, pattern) -> linear_camera_rgb` 并注册到 `ALGORITHMS`，即可共享输入、WB/CCM、可视化和评测。尽量保留原始 CFA 采样，不在输出前隐藏 clip、锐化、降噪或自动亮度。
 
-可据实写入简历的描述：实现模块化 RAW ISP 实验台，支持五种去马赛克方法、四种 Bayer 排列、400% 同步像素比较、线性域 PSNR/SSIM 与可复现基准；独立实现 MHC/AHD 教学算法，训练 59.8K 参数残差 U-Net，并验证采样一致性与分块推理接缝。
+可据实写入简历的描述：实现模块化 RAW ISP 实验台，提供九个重建选项（含一个算法变体）、四种 Bayer 排列、400% 同步像素比较、线性域 PSNR/SSIM 与可复现基准；独立实现 MHC/AHD 教学算法，接入 Colour/OpenCV 并记录整数精度限制，训练 59.8K 参数残差 U-Net，验证采样一致性与分块推理接缝。

@@ -8,7 +8,9 @@ from PIL import Image
 from .pipeline import RawFrame
 
 SAMPLE_KIND="内置 ISO 12233 样例"
+CHART_KIND="ISO 12233 PDF 标靶原图"
 SAMPLE_DIR=Path(__file__).resolve().parents[1]/"assets"/"samples"/"iso12233_5852"
+CHART_DIR=SAMPLE_DIR.parent/"iso12233_pdf"
 DETAILS={"center_rings": "中心同心圆 / 摩尔纹", "horizontal_wedge": "水平线束 / 伪色",
          "vertical_wedge": "垂直线束 / 细线", "siemens_star": "西门子星 / 方向性",
          "slanted_edge": "斜边 / 拉链与过冲"}
@@ -44,3 +46,30 @@ def detail_path(key):
     if key not in DETAILS:
         raise ValueError("Unknown sample detail.")
     return SAMPLE_DIR/f"{key}_400pct.png"
+
+
+def chart_frame(pattern="RGGB",max_side=6000):
+    """PDF-rendered sRGB chart, inverse transfer then CFA sampling; no camera ISP."""
+    from .algorithms import PATTERNS
+    if pattern not in PATTERNS:
+        raise ValueError("Unsupported Bayer pattern.")
+    # A 24 MP chart needs no full-size mask or repeated RGB float temporaries.
+    with Image.open(CHART_DIR/"chart.png") as image:
+        image=image.convert("RGB")
+        image.thumbnail((max_side,max_side),Image.Resampling.LANCZOS)
+        encoded=np.asarray(image)
+    x=np.arange(256,dtype=np.float32)/255
+    inverse=np.where(x<=.04045,x/12.92,((x+.055)/1.055)**2.4).astype(np.float32)
+    rgb=inverse[encoded]
+    raw=np.empty(rgb.shape[:2],np.float32)
+    for i,color in enumerate(pattern):
+        raw[i//2::2,i%2::2]=rgb[i//2::2,i%2::2,"RGB".index(color)]
+    frame=RawFrame(raw,pattern,reference=rgb)
+    provenance=json.loads((CHART_DIR/"source.json").read_text(encoding="utf-8"))
+    frame.metadata.update({"source":"PDF chart remosaic","name":"ISO 12233 · PDF 标靶原图",
+                           "source_pdf":provenance["filename"],"source_sha256":provenance["sha256"],
+                           "raster_size":list(reversed(frame.data.shape)),
+                           "canvas_size":provenance["raster_dimensions"],
+                           "chart_content_box":provenance["chart_content_box"],
+                           "ccm_note":"PDF 栅格图假定为 sRGB：逆 sRGB → Bayer 采样；单位 WB 与 CCM，无相机噪声/镜头模拟。"})
+    return frame

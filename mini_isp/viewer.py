@@ -15,8 +15,9 @@ def png_bytes(array):
     return buf.getvalue()
 
 
-def viewer_html(images):
+def viewer_html(images,raw=None):
     payload=[{"label":str(label),"url":"data:image/png;base64,"+base64.b64encode(png_bytes(im)).decode()}
              for label,im in images.items()]
     template=(Path(__file__).with_name("viewer.html")).read_text(encoding="utf-8")
-    return template.replace("__PAYLOAD__",json.dumps(payload,ensure_ascii=True).replace("<","\\u003c"))
+    sensor=None if raw is None else {"width":raw.shape[1],"height":raw.shape[0],"data":base64.b64encode(np.asarray(raw,dtype='<f4').tobytes()).decode()}
+    return template.replace("__PAYLOAD__",json.dumps(payload,ensure_ascii=True).replace("<","\\u003c")).replace("__SENSOR__",json.dumps(sensor))
