@@ -60,11 +60,13 @@ def synthetic_frame(scene="fabric", size=512, pattern="RGGB", noise=0., seed=17)
 def image_frame(content, pattern="RGGB", max_side=1536):
     with Image.open(BytesIO(content)) as im:
         im = im.convert("RGB")
-        im.thumbnail((max_side,max_side), Image.Resampling.LANCZOS)
+        if max_side is not None:
+            im.thumbnail((max_side,max_side), Image.Resampling.LANCZOS)
         if min(im.size)<8:
             raise ValueError("Image must be at least 8×8.")
-        x = np.asarray(im,np.float32)/255
-    rgb = np.where(x<=.04045,x/12.92,((x+.055)/1.055)**2.4).astype(np.float32)
+        x = np.arange(256, dtype=np.float32)/255
+        lut = np.where(x<=.04045,x/12.92,((x+.055)/1.055)**2.4)
+        rgb = lut[np.asarray(im)]
     return RawFrame(mosaic(rgb,pattern),pattern,reference=rgb,
                     metadata={"source":"remosaic", "name":"RGB → inverse sRGB → Bayer",
                               "ccm_note":"Identity; assumes an sRGB input image"})

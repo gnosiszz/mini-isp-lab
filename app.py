@@ -11,6 +11,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from mini_isp.algorithms import ALGORITHMS,PATTERNS,masks,algorithm_info
+from mini_isp.iq_ui import laboratory
 from mini_isp.metrics import quality,benchmark
 from mini_isp.neural import DEFAULT_CHECKPOINT,checkpoint_info
 from mini_isp.pipeline import PipelineConfig,prepare,process,expected_reference,render
@@ -34,7 +35,7 @@ def load_source(kind,content,scene,size,pattern,noise):
     if kind=="合成测试图":
         return synthetic_frame(scene,size,pattern,noise)
     if kind=="RGB 图像重新采样":
-        return image_frame(content,pattern)
+        return image_frame(content,pattern,max_side=None)
     return raw_frame(content)
 
 
@@ -131,9 +132,10 @@ def _move_stage(delta,stages):
     st.session_state.microscope_stage=stages[max(0,min(len(stages)-1,index+delta))]
 
 
+st.toggle("ISP 控制台", key="compact_controls")
 with st.sidebar:
-    st.markdown("### ISP INSPECTOR")
-    st.caption("INPUT / SIGNAL PROCESSING")
+    st.markdown("### ISP 控制台")
+    st.caption("输入与处理参数 · ISP Inspector")
     st.divider()
     st.markdown("**01 / 输入**")
     kind=st.selectbox("图像来源",[SAMPLE_KIND,CHART_KIND,"合成测试图","真实相机 RAW","RGB 图像重新采样"],key="kind_ui")
@@ -286,7 +288,7 @@ with export_control:
         st.session_state["top_export_data"]=experiment_zip(frame,results,manifest)
     if "top_export_data" in st.session_state:
         st.download_button("下载 ZIP",st.session_state["top_export_data"],"mini-isp-experiment.zip","application/zip")
-tabs=st.tabs(["像素比较","原生 CFA 通道","成像显微镜","质量与速度","导出与资料"])
+tabs=st.tabs(["像素比较","原生 CFA 通道","成像显微镜","画质评测","质量与速度","导出与资料"])
 
 with tabs[0]:
     if kind in (SAMPLE_KIND,CHART_KIND):
@@ -433,6 +435,34 @@ with tabs[2]:
     st.caption("浮点管线保留负值和超白值；预览才会裁剪到屏幕范围。CCM 后不能提前截断，否则会丢失信息并影响算法评分。")
 
 with tabs[3]:
+    original = kind == "RGB 图像重新采样"
+    iq_options = (["original"] if original else []) + options
+
+    def iq_label(method):
+        return "上传原图 · sRGB" if method == "original" else label(method)
+
+    st.subheader("画质评测 · Image Quality Lab")
+    selected = st.multiselect("画质评测算法（可单选或多选）", iq_options, label_visibility="collapsed",
+                              placeholder="选择要对比的算法",
+                              default=(["original"] if original else []) + methods,
+                              format_func=iq_label, key=f"iq_methods_{original}")
+    if selected:
+        iq_results = dict(results)
+        if original:
+            rgb = frame.reference
+            iq_results["original"] = {"linear_rgb":rgb, "display":render(rgb,PipelineConfig())}
+
+        def iq_result(method):
+            if method not in iq_results:
+                iq_results.update(run_comparison(frame,cfg,(method,),stamp))
+            return iq_results[method]
+
+        laboratory({m:iq_result(m) for m in selected},iq_options,iq_result,truth,iq_label,(rx,ry),
+                   source_id,asdict(cfg),full_h if content is not None else None,kind)
+    else:
+        st.info("请选择至少一种评测算法。其他页面的算法选择保持不变。")
+
+with tabs[4]:
     st.subheader("质量与代价，同时看")
     st.caption("PSNR / SSIM：线性 RGB，data_range=1，剔除四周 8px，输出不预先截断。Chroma RMSE：R−G/B−G 相对真值的误差。")
     if truth is None:
@@ -457,7 +487,7 @@ with tabs[3]:
         st.bar_chart(pd.DataFrame({"median ms":{label(m):v["median_ms"] for m,v in bench["values"].items()}}))
     st.caption("传统算法：NumPy/SciPy、Colour Demosaicing 或 OpenCV，均为 CPU；CNN：PyTorch，优先 CUDA，包含打包、分块与传输。OpenCV 耗时包含整数编码与恢复。跨设备耗时不代表纯算法复杂度。")
 
-with tabs[4]:
+with tabs[5]:
     st.subheader("让实验可以复现")
     export_sig=(kind,scene,size,noise,stamp,frame.data.shape,tuple(methods),rx,ry,repr(cfg),ccm_text if custom else None,hash(content) if content else None)
     if st.button("打包当前实验"):

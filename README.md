@@ -1,6 +1,16 @@
-# ◈ Mini-ISP Lab
+# Mini-ISP Lab
 
-一个可以运行、逐阶段检查、逐像素比较的 Bayer RAW 实验台。使用 Python / Streamlit；所有输入、图像处理与 CNN 推理均在本机完成。
+![Python 3.11–3.13](https://img.shields.io/badge/Python-3.11–3.13-3776AB)
+![Streamlit](https://img.shields.io/badge/UI-Streamlit-FF4B4B)
+![Local processing](https://img.shields.io/badge/Processing-local-16786B)
+
+**Interactive Bayer RAW processing and image quality analysis.** Compare demosaicing algorithms, inspect individual pixels and measure slanted-edge MTF, chroma errors and noise spectra locally.
+
+[快速启动](#直接运行) · [画质评测](#画质评测--image-quality-lab) · [算法说明](docs/algorithms.md) · [基准结果](docs/results/benchmark.json)
+
+一个可以逐阶段检查、逐像素比较的 Bayer RAW 实验台。首次运行即可使用内置实拍标靶，无需准备相机文件。图像处理与可选 CNN 推理均在本机完成。
+
+**第一次使用**　打开「画质评测」→ 选择「斜边 SFR」→ 切换「预览算法」。观察同一条边缘的局部放大图，再对照 MTF、ESF 和 LSF 曲线。上传完整照片后可切换到 LW/PH。
 
 可选 **Bilinear、Malvar–He–Cutler、Hamilton–Adams、AHD 教学版、Menon/DDFAPD、Menon 无修正版、OpenCV Edge-Aware、OpenCV VNG、Tiny U-Net** 共九个重建选项（含 Menon 的一个消融变体）。前四项独立实现；Menon 使用 Colour Demosaicing 0.2.6，EA/VNG 使用 OpenCV。PPG、DCB、RCD、AMaZE、LMMSE、IGV 仍为调研项，详见 [实现与参考资料](docs/algorithms.md)。
 
@@ -35,6 +45,16 @@ python run.py app
 CNN 是可选依赖：根据 [PyTorch 官方安装说明](https://pytorch.org/get-started/locally/) 安装匹配本机硬件的版本，然后运行 `python run.py train --steps 700`。缺少 PyTorch 或权重时，界面仍可使用八个传统重建选项，不会把随机初始化网络当作模型结果。
 
 `run.py` 在虚拟环境中使用该环境内的依赖，不混用不同 Python ABI 的 wheel。
+
+## 画质评测 · Image Quality Lab
+
+打开「画质评测」，在页内单选或多选算法，独立于侧栏同步比较。首项决定自动寻边位置，比较时建议保持首项不变。先在整图定位处理 ROI，再在评测页选择 48–256 px 的方框。局部 X/Y 相对于处理 ROI 左上角，JSON 记录原图坐标、配置、指标和斜边曲线。
+
+上传 RAW 或 RGB 文件后，斜边表格与 MTF 横轴可切换 LW/PH 和 cy/px。每周期对应两条线宽，LW/PH = 2 × cy/px × 完整图高。RAW 使用传感器方向的可见高度；RGB 按存储方向全分辨率解码为 8 位 sRGB，可单选「上传原图」测量成片。大图会占用更多内存。内置样例只有标靶裁剪，保留 cy/px。每次测量只描述所选斜边，不能代表整幅图的平均分辨率。
+
+- **斜边 SFR** 使用首个算法的线性亮度自动搜索单条边缘。检查绿色框和放大图，必要时取消自动定位，选取偏离水平或竖直 2°–22° 的直边。所有算法共享同一拟合几何。按法向距离以 0.25 px 分箱，归一化 ESF，差分得到 LSF，加 Hamming 窗后做 FFT 并校正差分响应。MTF50/10 单位为周期/像素，未过阈值记为 null。过冲和下冲相对亮暗平台差计算，噪声会影响极值。实拍反映整条成像链，仅供对比实验，未经 ISO 12233 合规验证。
+- **色度热力图** 计算 R−G 和 B−G 两个分量的均方根。有配对真值时先扣除真值 RGB，无真值时只描述色度。建议用 PDF 黑白标靶观察重建伪色。
+- **平场噪声谱** 手动选择均匀区域。亮度去除拟合平面后计算标准差，二维 Hann 窗频谱按窗能量归一化。单张图无法区分纹理、固定图样与随机噪声。
 
 ## 实验内容
 
@@ -156,4 +176,4 @@ docs/algorithms.md     算法调研、实现差异与一手引用
 
 扩展算法只需实现 `fn(bayer_float32, pattern) -> linear_camera_rgb` 并注册到 `ALGORITHMS`，即可共享输入、WB/CCM、可视化和评测。尽量保留原始 CFA 采样，不在输出前隐藏 clip、锐化、降噪或自动亮度。
 
-可据实写入简历的描述：实现模块化 RAW ISP 实验台，提供九个重建选项（含一个算法变体）、四种 Bayer 排列、400% 同步像素比较、线性域 PSNR/SSIM 与可复现基准；独立实现 MHC/AHD 教学算法，接入 Colour/OpenCV 并记录整数精度限制，训练 59.8K 参数残差 U-Net，验证采样一致性与分块推理接缝。
+新增评测算法可参考 [数值实现](mini_isp/iq.py)、[界面与导出](mini_isp/iq_ui.py) 和 [合成斜边验证](tests/test_iq.py)。
