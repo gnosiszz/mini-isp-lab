@@ -1,0 +1,37 @@
+{
+  "training": "CFA-aware 2x residual SR; linear RGB; natural-image synthetic pairs; V4 and V4.2 inputs; noisy Bayer observation consistency",
+  "train_images": [
+    "astronaut",
+    "coffee",
+    "chelsea",
+    "immunohistochemistry",
+    "rocket",
+    "stereo_motorcycle"
+  ],
+  "heldout_images": [
+    "retina",
+    "hubble_deep_field"
+  ],
+  "seed": 72821,
+  "steps": 3,
+  "batch": 1,
+  "patch": 64,
+  "seconds": 1.5458095000358298,
+  "history": [
+    {
+      "step": 1,
+      "loss": 0.057729169726371765
+    },
+    {
+      "step": 3,
+      "loss": 0.014256750233471394
+    }
+  ],
+  "scale": 2,
+  "noise_sigma_range": [
+    0.0015,
+    0.012
+  ],
+  "color_space": "linear camera-like RGB",
+  "not_trained_on": "camera RAW optical PSF, lens MTF or real native-resolution pairs"
+}

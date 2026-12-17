@@ -1,0 +1,143 @@
+{
+  "backend": "CarVac/librtprocess",
+  "revision": "9a858270acb2096e2e403d932760ee688fcac425",
+  "source": "https://github.com/CarVac/librtprocess/tree/9a858270acb2096e2e403d932760ee688fcac425",
+  "license": "GPL-3.0 (overall), GPL-3.0-or-later kernel headers, BSL-1.0 SLEEF",
+  "compiler": "g++ (Rev3, Built by MSYS2 project) 16.2.0",
+  "target": "x86_64-w64-mingw32",
+  "build": [
+    "g++",
+    "-std=c++17",
+    "-O2",
+    "-static",
+    "-ffp-contract=off",
+    "-Ivendor/librtprocess/src/include",
+    "bridge.cc",
+    "vendor/librtprocess/src/demosaic/rcd.cc",
+    "vendor/librtprocess/src/demosaic/amaze.cc",
+    "vendor/librtprocess/src/demosaic/border.cc",
+    "-o",
+    "reference.exe"
+  ],
+  "executable_sha256": "ef5e518a0c293d6466ba45006ddd5236416e3cb1b776e732f6c53b6559d19a87",
+  "python": "3.13.15",
+  "numpy": "2.5.5",
+  "rawpy": "0.28.0",
+  "libraw": [
+    0,
+    22,
+    2
+  ],
+  "rawpy_flags": {
+    "DNGLOSSYCODEC": true,
+    "DNGDEFLATECODEC": true,
+    "OPENMP": true,
+    "LCMS": true,
+    "REDCINECODEC": true,
+    "RAWSPEED": false,
+    "DEMOSAIC_PACK_GPL2": false,
+    "DEMOSAIC_PACK_GPL3": false,
+    "X3FTOOLS": true,
+    "6BY9RPI": true
+  },
+  "rawpy_algorithms": {
+    "LINEAR": true,
+    "VNG": true,
+    "PPG": true,
+    "AHD": true,
+    "DCB": true,
+    "MODIFIED_AHD": false,
+    "AFD": false,
+    "VCD": false,
+    "VCD_MODIFIED_AHD": false,
+    "LMMSE": false,
+    "AMAZE": false,
+    "DHT": true,
+    "AAHD": true
+  },
+  "methods": {
+    "RCD": {
+      "flat_cases": 12,
+      "flat_max_abs": 1.2479722499847412e-06,
+      "flat_native_cfa_max_abs": 0.0,
+      "rows": 120,
+      "cfa_exact": true,
+      "native_cfa_max_abs": 0.0,
+      "output_range": [
+        0.0,
+        1.6406811475753784
+      ],
+      "five_photos_sigma_0.0": {
+        "psnr": 40.029076168778474,
+        "chroma": 0.013640738038477701
+      },
+      "five_photos_sigma_0.01": {
+        "psnr": 36.550373096696404,
+        "chroma": 0.01617549363003449
+      }
+    },
+    "AMaZE": {
+      "flat_cases": 12,
+      "flat_max_abs": 1.1324882507324219e-06,
+      "flat_native_cfa_max_abs": 7.450580596923828e-09,
+      "rows": 120,
+      "cfa_exact": true,
+      "native_cfa_max_abs": 5.960464477539063e-08,
+      "output_range": [
+        -0.34667450189590454,
+        1.5339665412902832
+      ],
+      "five_photos_sigma_0.0": {
+        "psnr": 40.55570802346337,
+        "chroma": 0.012698141658925388
+      },
+      "five_photos_sigma_0.01": {
+        "psnr": 36.74871569531761,
+        "chroma": 0.014987414338409768
+      }
+    }
+  },
+  "fallback": false,
+  "threads": 1,
+  "wb": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "ccm": [
+    [
+      1.0,
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      1.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "gamma": 1,
+  "output": "linear camera RGB float32",
+  "input_range": [
+    0,
+    1
+  ],
+  "seed": 143,
+  "levels": 15871,
+  "crop": 12,
+  "patterns": [
+    "RGGB",
+    "BGGR",
+    "GRBG",
+    "GBRG"
+  ],
+  "ahd_replayed": 120,
+  "ahd_max_psnr_diff_db": 4.991562718714704e-11,
+  "rows": 240
+}

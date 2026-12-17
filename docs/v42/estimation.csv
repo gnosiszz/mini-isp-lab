@@ -1,0 +1,10 @@
+split,noise_model,total,enabled
+development,clean,20,0
+development,gaussian,60,36
+development,shot_read_wb,60,24
+holdout,clean,12,0
+holdout,gaussian,36,13
+holdout,shot_read_wb,36,12
+stress,clean,16,0
+stress,gaussian,48,36
+stress,shot_read_wb,48,24

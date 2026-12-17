@@ -1,0 +1,10 @@
+split,noise_model,n,psnr_improved,psnr_worse,chroma_improved,chroma_worse,both_improved
+development,clean,20,0,0,0,0,0
+development,gaussian,60,36,0,12,24,12
+development,shot_read_wb,60,24,0,12,12,12
+holdout,clean,12,0,0,0,0,0
+holdout,gaussian,36,13,0,12,1,12
+holdout,shot_read_wb,36,12,0,0,12,0
+stress,clean,16,0,0,0,0,0
+stress,gaussian,48,36,0,24,12,24
+stress,shot_read_wb,48,24,0,12,12,12

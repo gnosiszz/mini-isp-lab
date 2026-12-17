@@ -1,0 +1,7 @@
+{
+  "mini_isp/bayer_gate.py": "a10078b5dd38d955fc40808bf0938f3f5691fd368573bf4464e8620f775d2d42",
+  "mini_isp/v41.py": "35d18619c71a008cb5b2dca689997ec1b6cb124f4ae4a98ead5c4488ceb86623",
+  "mini_isp/raw_gate.py": "fd4ca98c8921c0f4f920ca2c7a3869c9561c790a30ddbda7761a7b9fae9a6f57",
+  "mini_isp/raw_gate.json": "e1cef01ba53b8fc94a337b82420792a88e09f537357357b60193242ec2d195d8",
+  "study_v41.py": "fb07393caee96558f7ba5b8aa95d2655ff257e8570cddab54cb150df1d4214aa"
+}

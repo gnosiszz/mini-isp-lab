@@ -1,0 +1,27 @@
+........................................................................ [ 41%]
+........................................................................ [ 82%]
+...............................                                          [100%]
+============================== warnings summary ===============================
+tests/test_algorithms.py::test_constant_color_and_sensor_sample_preservation[RGGB-menon]
+  D:\aipicture\mini-isp-lab\.venv\Lib\site-packages\colour\utilities\verbose.py:322: ColourUsageWarning: "Matplotlib" related API features are not available: "No module named 'matplotlib'".
+  See the installation guide for more information: https://www.colour-science.org/installation-guide/
+    warn(*args, **kwargs)  # noqa: B028
+
+tests/test_algorithms.py::test_constant_color_and_sensor_sample_preservation[RGGB-menon]
+  D:\aipicture\mini-isp-lab\.venv\Lib\site-packages\colour_demosaicing\bayer\demosaicing\bilinear.py:19: DeprecationWarning: Please import `convolve` from the `scipy.ndimage` namespace; the `scipy.ndimage.filters` namespace is deprecated and will be removed in SciPy 2.0.0.
+    from scipy.ndimage.filters import convolve
+
+tests/test_algorithms.py::test_constant_color_and_sensor_sample_preservation[RGGB-menon]
+  D:\aipicture\mini-isp-lab\.venv\Lib\site-packages\colour_demosaicing\bayer\demosaicing\malvar2004.py:21: DeprecationWarning: Please import `convolve` from the `scipy.ndimage` namespace; the `scipy.ndimage.filters` namespace is deprecated and will be removed in SciPy 2.0.0.
+    from scipy.ndimage.filters import convolve
+
+tests/test_algorithms.py::test_constant_color_and_sensor_sample_preservation[RGGB-menon]
+  D:\aipicture\mini-isp-lab\.venv\Lib\site-packages\colour_demosaicing\bayer\demosaicing\menon2007.py:20: DeprecationWarning: Please import `convolve` from the `scipy.ndimage` namespace; the `scipy.ndimage.filters` namespace is deprecated and will be removed in SciPy 2.0.0.
+    from scipy.ndimage.filters import convolve, convolve1d
+
+tests/test_algorithms.py::test_constant_color_and_sensor_sample_preservation[RGGB-menon]
+  D:\aipicture\mini-isp-lab\.venv\Lib\site-packages\colour_demosaicing\bayer\demosaicing\menon2007.py:20: DeprecationWarning: Please import `convolve1d` from the `scipy.ndimage` namespace; the `scipy.ndimage.filters` namespace is deprecated and will be removed in SciPy 2.0.0.
+    from scipy.ndimage.filters import convolve, convolve1d
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+175 passed, 5 warnings in 11.39s

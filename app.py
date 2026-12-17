@@ -11,6 +11,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from mini_isp.algorithms import ALGORITHMS,PATTERNS,masks,algorithm_info
+from mini_isp.ccd import CCD_METHODS,ccd_method_label,ccd_method_info,ccd_summary,diagnostics_gallery
 from mini_isp.iq_ui import laboratory
 from mini_isp.metrics import quality,benchmark
 from mini_isp.neural import DEFAULT_CHECKPOINT,checkpoint_info
@@ -71,7 +72,11 @@ def receive_roi(key,source_id,width,height):
 
 
 def label(method):
-    return ALGORITHMS[method].name if method in ALGORITHMS else "Tiny U-Net · demo"
+    if method in ALGORITHMS:
+        return ALGORITHMS[method].name
+    if method in CCD_METHODS:
+        return ccd_method_label(method)
+    return "Tiny U-Net · demo"
 
 
 def switch_chart_source():
@@ -215,18 +220,24 @@ with st.sidebar:
         wb=parameter("B gain",.25,4.,1.,.05,"gain_b")
     stamp=DEFAULT_CHECKPOINT.stat().st_mtime_ns if DEFAULT_CHECKPOINT.is_file() else 0
     info=neural_status(stamp)
-    options=list(ALGORITHMS)+(["cnn"] if info["available"] else [])
+    classic_options=list(ALGORITHMS)+(["cnn"] if info["available"] else [])
+    options=classic_options+list(CCD_METHODS)
+    default_methods=classic_options  # CCD is experimental and opt-in in the comparison selector.
     with st.expander("03. 去马赛克 / DEMOSAIC",expanded=True):
         c1,c2=st.columns([3,1])
         bypass_demosaic=c1.toggle("Bypass · 查看 CFA",key="bypass_demosaic")
-        c2.button("重置",key="reset_demosaic",on_click=reset_parameters,args=({"bypass_demosaic":False,"methods_ui":options},))
-        methods=st.multiselect("同步比较",options,default=options,format_func=label,key="methods_ui")
+        c2.button("重置",key="reset_demosaic",on_click=reset_parameters,args=({"bypass_demosaic":False,"methods_ui":default_methods},))
+        methods=st.multiselect("同步比较",options,default=default_methods,format_func=label,key="methods_ui")
         if "opencv_vng" in methods:
             st.caption("VNG 使用 8 位整数估计；EA 使用 16 位整数估计。ROI 范围仿射映射，重建后还原；已测 CFA 点精确保留。结果含量化误差。")
+        if any(m in CCD_METHODS for m in methods):
+            st.caption("CCD / Chroma Collapse Debayer：实验性色度坍缩算法。Balanced / Clean / Extreme 与带 / CFA 的版本均在同步比较中可选；非 CFA 版本有意不保留实测采样，带 CFA 版本在最终图像恢复实测点作对照。诊断图位于「像素比较」底部。")
         with st.expander("算法实现与精度",expanded=False):
             for m in methods:
                 if m in ALGORITHMS:
                     st.caption(f"{label(m)}：{ALGORITHMS[m].description}")
+                elif m in CCD_METHODS:
+                    st.caption(f"{label(m)}：{ccd_method_info(m)['description']}")
         st.caption("旁路显示稀疏 CFA；质量评分始终对应所选算法重建。")
         if info["available"]:
             st.caption(f"CNN / {info['parameters']:,} PARAM / {info['device'].upper()}")
@@ -324,6 +335,26 @@ with tabs[0]:
             st.caption("PDF 标靶与实拍存在透视、镜头、印刷和采样尺度差异；此处全貌仅供观察。实拍不与 PDF 直接计算逐像素 PSNR/SSIM。PDF 模式的评分只针对所选栅格尺寸下的原图与 Bayer 重建。")
             st.download_button("下载原始标靶 PDF",(CHART_DIR/"ISO_12233-reschart.pdf").read_bytes(),"ISO_12233-reschart.pdf","application/pdf")
             st.download_button("下载 6000×4000 标靶 PNG",(CHART_DIR/"chart.png").read_bytes(),"ISO12233_6000x4000.png","image/png")
+    ccd_selected=[m for m in methods if m in CCD_METHODS and "ccd" in results.get(m,{})]
+    if ccd_selected:
+        with st.expander("CCD / 色度坍缩诊断 · 相位、风险、色度尺度与 Digital OLPF",expanded=False):
+            ccd_choice=st.selectbox("CCD 诊断算法",ccd_selected,format_func=label,key="ccd_diag_method")
+            ccd_diag=results[ccd_choice]["ccd"]
+            ccd_stats=ccd_summary(ccd_diag)
+            st.caption(
+                f"{label(ccd_choice)} · 风险均值 {ccd_stats['mean_risk']:.3f} · 高风险像素 {100*ccd_stats['high_risk_fraction']:.1f}% · "
+                f"平均等效色度尺度 {ccd_stats['mean_effective_scale']:.2f}× · 平均色度可信度 {ccd_stats['mean_confidence']:.2f} · "
+                f"OLPF 平均 σ {ccd_stats['mean_olpf_sigma']:.2f} px · CFA 实测保留：{'是（对照）' if ccd_stats['preserve_cfa'] else '否'}")
+            ccd_panels=diagnostics_gallery(ccd_diag,display=results[ccd_choice]["display"])
+            phase_panels=[(k,v) for k,v in ccd_panels.items() if k.startswith("Phase ")]
+            st.markdown("**四相位 2×2 超级像素重建**（半分辨率颜色对齐到原始像素坐标；Phase 编号对应窗口起始偏移 (y,x) mod 2）")
+            for col,(name,panel) in zip(st.columns(4),phase_panels):
+                col.image(panel,caption=name,clamp=True,width="stretch")
+            other_panels=[(k,v) for k,v in ccd_panels.items() if not k.startswith("Phase ")]
+            for start in range(0,len(other_panels),3):
+                for col,(name,panel) in zip(st.columns(3),other_panels[start:start+3]):
+                    col.image(panel,caption=name,clamp=True,width="stretch")
+            st.caption("热力图：相位色度分歧、高频亮度能量、摩尔纹风险采用暗→红→黄连续色标；可信度与尺度为连续映射；色度残差按 99.5% 分位归一化。最终重建使用当前显示管线。")
     with st.expander("TELEMETRY / RGB 直方图与算法测量",expanded=False):
         active=st.selectbox("遥测算法",methods,format_func=label)
         display_values=results[active]["display"]
@@ -336,7 +367,7 @@ with tabs[0]:
             detail=st.selectbox("选择标靶细节",list(DETAILS),format_func=DETAILS.get)
             st.image(str(detail_path(detail)),caption=DETAILS[detail],width="stretch")
             st.caption("静态拼图保留各自原生像素，以对应中心点裁剪；索尼参照未做几何重采样。所有算法共用亮度曲线，无额外锐化/降噪。")
-    st.caption("AHD 为基于论文思路的教学复现；Tiny U-Net 是本地过程纹理训练的演示模型，不代表自然图像上的模型排名。")
+    st.caption("AHD 为基于论文思路的教学复现；Tiny U-Net 是本地过程纹理训练的演示模型；CCD 是主动牺牲局部色度/亮度分辨率的实验性 Digital OLPF，三者均不代表自然图像上的统一模型排名。")
 
 with tabs[1]:
     st.subheader("一块 Bayer，四个原生采样平面")

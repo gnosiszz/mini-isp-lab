@@ -1,0 +1,27 @@
+{
+  "seeds": [
+    143,
+    271,
+    911
+  ],
+  "threads": 4,
+  "python": "3.13.15",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "numpy": "2.5.5",
+  "scipy": "1.18.1",
+  "rawpy": "0.28.0",
+  "libraw": [
+    0,
+    22,
+    2
+  ],
+  "algorithm_sha256": "d46e5071342f23f8a9221ce2edd993f8b894b207c2db48cb22f4b2df0b3226ec",
+  "strength": 1.0,
+  "chroma_weight": 1.0,
+  "support": 5,
+  "border": 12,
+  "input_quantization": 15871,
+  "peak": 1.0,
+  "holdout_independence": "unseen crops, same public skimage collection; no camera-generalization claim",
+  "shot_model": "pre-WB Poisson shot coefficient .0004, read sigma .003, row-major gains [2,1,1,1.5]; known-site sigma is spatial RMS"
+}

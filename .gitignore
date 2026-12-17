@@ -11,3 +11,7 @@ outputs/
 *.CR2
 *.CR3
 *.DNG
+
+# Local test and compiler caches
+/pytest-of-*/
+/torchinductor_*/

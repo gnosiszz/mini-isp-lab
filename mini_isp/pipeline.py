@@ -106,7 +106,13 @@ def process(frame, cfg, method, checkpoint=None):
     t0 = perf_counter()
     wb, stages = prepare(frame, cfg)
     t1 = perf_counter()
-    camera_rgb = demosaic(wb, frame.pattern, method, checkpoint)
+    ccd_diagnostics = None
+    if isinstance(method, str) and method.startswith("ccd_"):
+        from .ccd import ccd_from_method
+        camera_rgb, ccd_diagnostics = ccd_from_method(
+            wb, frame.pattern, method, return_diagnostics=True)
+    else:
+        camera_rgb = demosaic(wb, frame.pattern, method, checkpoint)
     t2 = perf_counter()
     ccm = np.asarray(frame.ccm, np.float32)
     if ccm.shape != (3,3) or not np.isfinite(ccm).all():
@@ -115,9 +121,12 @@ def process(frame, cfg, method, checkpoint=None):
     display = render(linear_rgb, cfg)
     t3 = perf_counter()
     stages.update({"Demosaic": camera_rgb, "CCM": linear_rgb, "Display": display})
-    return {"camera_rgb": camera_rgb, "linear_rgb": linear_rgb, "display": display,
-            "stages": stages, "timing": {"prepare_ms":(t1-t0)*1000, "demosaic_ms":(t2-t1)*1000,
-            "render_ms":(t3-t2)*1000, "total_ms":(t3-t0)*1000}, "config":asdict(cfg)}
+    result = {"camera_rgb": camera_rgb, "linear_rgb": linear_rgb, "display": display,
+              "stages": stages, "timing": {"prepare_ms":(t1-t0)*1000, "demosaic_ms":(t2-t1)*1000,
+              "render_ms":(t3-t2)*1000, "total_ms":(t3-t0)*1000}, "config":asdict(cfg)}
+    if ccd_diagnostics is not None:
+        result["ccd"] = ccd_diagnostics
+    return result
 
 
 def expected_reference(frame, cfg):

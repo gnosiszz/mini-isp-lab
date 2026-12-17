@@ -97,3 +97,28 @@ def test_chart_sample_switching_keeps_reference_and_coordinate_scope():
     next(c for c in app.checkbox if c.label.startswith("样例：共同亮度")).uncheck().run()
     assert not app.exception
     assert next(d.value for d in app.dataframe if "PSNR / dB" in d.value.columns)["PSNR / dB"].isna().all()
+
+
+
+def test_ccd_methods_available_and_diagnostics_panel():
+    app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=90).run()
+    assert not app.exception
+    selector = app.multiselect(key="methods_ui")
+    assert any("CCD" in str(option) for option in selector.options)
+    app.multiselect(key="methods_ui").set_value(["bilinear", "ccd_clean", "ccd_clean_cfa"]).run()
+    assert not app.exception
+    assert app.selectbox(key="ccd_diag_method").value == "ccd_clean"
+    assert any("CCD · Clean" in c.value for c in app.caption)
+    table = next(d.value for d in app.dataframe if "PSNR / dB" in d.value.columns)
+    assert "CCD · Clean" in set(table["算法"])
+    assert "CCD · Clean / CFA" in set(table["算法"])
+
+
+def test_ccd_diagnostics_work_for_synthetic_source():
+    # Regression: the CCD diagnostics block must be scoped independently of
+    # the built-in RAW/PDF chart source branch.
+    app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=90).run()
+    next(s for s in app.selectbox if s.label == "图像来源").select("合成测试图").run()
+    app.multiselect(key="methods_ui").set_value(["bilinear", "ccd_clean"]).run()
+    assert not app.exception
+    assert app.selectbox(key="ccd_diag_method").value == "ccd_clean"

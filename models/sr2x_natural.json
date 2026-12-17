@@ -1,0 +1,66 @@
+{
+  "train_images": [
+    "astronaut",
+    "coffee",
+    "chelsea",
+    "immunohistochemistry",
+    "rocket",
+    "stereo_motorcycle"
+  ],
+  "heldout_images": [
+    "retina",
+    "hubble_deep_field",
+    "camera",
+    "brick",
+    "grass"
+  ],
+  "seed": 72821,
+  "steps": 1800,
+  "batch": 6,
+  "patch": 64,
+  "seconds": 45.56041149998782,
+  "history": [
+    {
+      "step": 200,
+      "mean_loss": 0.022432412719354033
+    },
+    {
+      "step": 400,
+      "mean_loss": 0.021608505831100046
+    },
+    {
+      "step": 600,
+      "mean_loss": 0.021798341902904212
+    },
+    {
+      "step": 800,
+      "mean_loss": 0.021567355156876147
+    },
+    {
+      "step": 1000,
+      "mean_loss": 0.020984952226281165
+    },
+    {
+      "step": 1200,
+      "mean_loss": 0.021052152600605042
+    },
+    {
+      "step": 1400,
+      "mean_loss": 0.020079555828124283
+    },
+    {
+      "step": 1600,
+      "mean_loss": 0.020576391243375836
+    },
+    {
+      "step": 1800,
+      "mean_loss": 0.019881727141328156
+    }
+  ],
+  "scale": 2,
+  "synthetic_tiles": 72,
+  "torch_version": "2.16.0+cpu",
+  "input": "2x2 area mean + CFA + AWGN (zero or sigma 0.0015-0.012)",
+  "target": "inverse sRGB transfer, not native camera RAW",
+  "architecture": "sr2x-cfa-detail-v2"
+}

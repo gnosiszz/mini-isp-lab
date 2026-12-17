@@ -1,0 +1,50 @@
+[
+  {
+    "crop": "rings",
+    "method": "V4",
+    "estimated_sigma": 0.002592279575765133,
+    "max_difference_v4": 0.0
+  },
+  {
+    "crop": "rings",
+    "method": "V4.1",
+    "estimated_sigma": 0.002592279575765133,
+    "max_difference_v4": 0.00479792058467865
+  },
+  {
+    "crop": "rings",
+    "method": "V4.2",
+    "estimated_sigma": 0.002592279575765133,
+    "max_difference_v4": 0.00668640062212944
+  },
+  {
+    "crop": "rings",
+    "method": "LR-VNG",
+    "estimated_sigma": 0.002592279575765133,
+    "max_difference_v4": 0.08891245722770691
+  },
+  {
+    "crop": "star",
+    "method": "V4",
+    "estimated_sigma": 0.0025222275871783495,
+    "max_difference_v4": 0.0
+  },
+  {
+    "crop": "star",
+    "method": "V4.1",
+    "estimated_sigma": 0.0025222275871783495,
+    "max_difference_v4": 0.0047737956047058105
+  },
+  {
+    "crop": "star",
+    "method": "V4.2",
+    "estimated_sigma": 0.0025222275871783495,
+    "max_difference_v4": 0.006587360054254532
+  },
+  {
+    "crop": "star",
+    "method": "LR-VNG",
+    "estimated_sigma": 0.0025222275871783495,
+    "max_difference_v4": 0.10652144253253937
+  }
+]

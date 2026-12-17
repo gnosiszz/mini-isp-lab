@@ -1,0 +1,13 @@
+split,noise_model,method,psnr,chroma
+development,clean,AMaZE,40.5557080235,0.0126981416589
+development,clean,RCD,40.0290761688,0.0136407380385
+development,gaussian,AMaZE,36.7319539282,0.0149922502441
+development,gaussian,RCD,36.5381996472,0.0161616741155
+development,shot_read_wb,AMaZE,36.5002181065,0.0157864535301
+development,shot_read_wb,RCD,36.366785794,0.0168826480468
+holdout,clean,AMaZE,42.6704861715,0.0104964244995
+holdout,clean,RCD,41.9959855529,0.0119650064096
+holdout,gaussian,AMaZE,37.6196590433,0.0131517062906
+holdout,gaussian,RCD,37.1638994937,0.0149059157525
+holdout,shot_read_wb,AMaZE,37.5760944367,0.0138146385112
+holdout,shot_read_wb,RCD,37.1471119593,0.0154738378389

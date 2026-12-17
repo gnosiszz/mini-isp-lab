@@ -1,0 +1,96 @@
+{
+  "sha256": "d1d0ec50d6c6e20cce9beb8c9606a0523f21461411f2553befa7bfb39a65914e",
+  "rows": 480,
+  "metrics": {
+    "clean": {
+      "SR": {
+        "psnr": 34.181819893667836,
+        "gradient_mae": 0.017305218044256606
+      },
+      "SR-hard": {
+        "psnr": 34.181819893667836,
+        "gradient_mae": 0.017305218044256606
+      },
+      "V4-bicubic": {
+        "psnr": 33.67317926233903,
+        "gradient_mae": 0.017930103380556024
+      },
+      "V42-bicubic": {
+        "psnr": 33.67317926233903,
+        "gradient_mae": 0.017930103380556024
+      },
+      "projected-bicubic": {
+        "psnr": 33.775532820421425,
+        "gradient_mae": 0.01793510878005423
+      }
+    },
+    "noisy": {
+      "SR": {
+        "psnr": 33.63013039730235,
+        "gradient_mae": 0.017588072919546307
+      },
+      "SR-auto": {
+        "psnr": 33.4888714171323,
+        "gradient_mae": 0.017881514529256015
+      },
+      "SR-hard": {
+        "psnr": 33.5635615292589,
+        "gradient_mae": 0.01796702795869589
+      },
+      "V4-bicubic": {
+        "psnr": 33.23954135358866,
+        "gradient_mae": 0.018657964411488696
+      },
+      "V42-auto": {
+        "psnr": 33.248150842429254,
+        "gradient_mae": 0.0185338835143129
+      },
+      "V42-bicubic": {
+        "psnr": 33.26819108874555,
+        "gradient_mae": 0.01849729645608389
+      },
+      "projected-bicubic": {
+        "psnr": 33.309856160254284,
+        "gradient_mae": 0.018462318212362622
+      }
+    },
+    "blur": {
+      "SR": {
+        "psnr": 33.16866025759332,
+        "gradient_mae": 0.018466977317031886
+      },
+      "SR-hard": {
+        "psnr": 33.16866025759332,
+        "gradient_mae": 0.018466977317031886
+      },
+      "V4-bicubic": {
+        "psnr": 32.12219779119271,
+        "gradient_mae": 0.019370512145168522
+      },
+      "V42-bicubic": {
+        "psnr": 32.12219779119271,
+        "gradient_mae": 0.019370512145168522
+      },
+      "projected-bicubic": {
+        "psnr": 32.28976851617871,
+        "gradient_mae": 0.01927687671952575
+      }
+    }
+  },
+  "sony": {
+    "camera": "SONY ILCE-7CM2",
+    "input": [
+      384,
+      384
+    ],
+    "output": [
+      768,
+      768,
+      3
+    ],
+    "sigma": 0.0025488047394901514,
+    "max_cfa_error": 0.006372034549713135,
+    "reference": "none; interface and consistency only"
+  },
+  "protocol": "384x384 centers; shave 8 HR; linear RGB peak 1; mean per-case dB; blur: Gaussian sigma 0.9 HR before area sampling; auto: estimated noise"
+}

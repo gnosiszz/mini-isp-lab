@@ -115,7 +115,7 @@ def _lab(rgb):
     return np.stack([116*f[...,1]-16, 500*(f[...,0]-f[...,1]), 200*(f[...,1]-f[...,2])], -1)
 
 
-def ahd(raw, pattern="RGGB"):
+def ahd(raw, pattern="RGGB", *, passes=2, directional=True):
     raw, mask = validate(raw, pattern)
     gh, gv, _, _ = _green_candidates(raw, mask)
     candidates = [_color_difference(raw, g, mask) for g in (gh, gv)]
@@ -137,7 +137,9 @@ def ahd(raw, pattern="RGGB"):
     out = np.where((a>b)[...,None], candidates[0],
                    np.where((b>a)[...,None], candidates[1], (candidates[0]+candidates[1])*.5))
     # Two nonlinear color-difference passes. Restore measured samples every pass.
-    for _ in range(2):
+    if not directional:
+        out = (candidates[0]+candidates[1])*.5
+    for _ in range(passes):
         r, g, b = (out[...,c].copy() for c in range(3))
         out[...,0] = g + median_filter(r-g, size=3, mode="mirror")
         out[...,2] = g + median_filter(b-g, size=3, mode="mirror")
@@ -170,6 +172,11 @@ def demosaic(raw, pattern, method, checkpoint=None):
     if method == "cnn":
         from .neural import infer
         return infer(raw, pattern, checkpoint)
+    if isinstance(method, str) and method.startswith("ccd_"):
+        # Experimental Chroma Collapse Debayer, kept outside the regular
+        # registry because it intentionally may not preserve measured samples.
+        from .ccd import ccd_from_method
+        return ccd_from_method(raw, pattern, method)
     if method not in ALGORITHMS:
         raise ValueError(f"Unknown algorithm: {method}")
     return ALGORITHMS[method].function(raw, pattern)
@@ -178,6 +185,9 @@ def demosaic(raw, pattern, method, checkpoint=None):
 def algorithm_info(method):
     """Serializable backend and precision notes for experiment manifests."""
     from importlib.metadata import version
+    if isinstance(method, str) and method.startswith("ccd_"):
+        from .ccd import ccd_method_info
+        return ccd_method_info(method)
     info={"id":method,"name":ALGORITHMS[method].name if method in ALGORITHMS else "Tiny U-Net",
           "description":ALGORITHMS[method].description if method in ALGORITHMS else "Procedural demo CNN"}
     if method.startswith("menon"):

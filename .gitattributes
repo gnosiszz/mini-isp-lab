@@ -1,0 +1,7 @@
+# Preserve byte-level SHA-256 baselines recorded in docs/v42.
+mini_isp/bayer_gate.py -text whitespace=cr-at-eol
+mini_isp/v41.py -text whitespace=cr-at-eol
+mini_isp/raw_gate.py -text whitespace=cr-at-eol
+mini_isp/raw_gate.json -text whitespace=cr-at-eol
+study_v41.py -text whitespace=cr-at-eol
+mini_isp/v42.py text eol=lf

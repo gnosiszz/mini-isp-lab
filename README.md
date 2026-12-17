@@ -6,13 +6,15 @@
 
 **Interactive Bayer RAW processing and image quality analysis.** Compare demosaicing algorithms, inspect individual pixels and measure slanted-edge MTF, chroma errors and noise spectra locally.
 
-[快速启动](#直接运行) · [画质评测](#画质评测--image-quality-lab) · [算法说明](docs/algorithms.md) · [基准结果](docs/results/benchmark.json)
+[快速启动](#直接运行) · [画质评测](#画质评测--image-quality-lab) · [算法说明](docs/algorithms.md) · [基准结果](docs/results/benchmark.json) · [研发交接](docs/V4_HANDOFF.md)
 
 一个可以逐阶段检查、逐像素比较的 Bayer RAW 实验台。首次运行即可使用内置实拍标靶，无需准备相机文件。图像处理与可选 CNN 推理均在本机完成。
 
 **第一次使用**　打开「画质评测」→ 选择「斜边 SFR」→ 切换「预览算法」。观察同一条边缘的局部放大图，再对照 MTF、ESF 和 LSF 曲线。上传完整照片后可切换到 LW/PH。
 
-可选 **Bilinear、Malvar–He–Cutler、Hamilton–Adams、AHD 教学版、Menon/DDFAPD、Menon 无修正版、OpenCV Edge-Aware、OpenCV VNG、Tiny U-Net** 共九个重建选项（含 Menon 的一个消融变体）。前四项独立实现；Menon 使用 Colour Demosaicing 0.2.6，EA/VNG 使用 OpenCV。PPG、DCB、RCD、AMaZE、LMMSE、IGV 仍为调研项，详见 [实现与参考资料](docs/algorithms.md)。
+可选 **Bilinear、Malvar–He–Cutler、Hamilton–Adams、AHD 教学版、Menon/DDFAPD、Menon 无修正版、OpenCV Edge-Aware、OpenCV VNG、Tiny U-Net** 共九个重建选项（含 Menon 的一个消融变体）。前四项独立实现；Menon 使用 Colour Demosaicing 0.2.6，EA/VNG 使用 OpenCV。PPG、DCB 已通过 LibRaw 独立实测，RCD、AMaZE 已通过 librtprocess 实测，LMMSE、IGV 仍为调研项，详见 [实现与参考资料](docs/algorithms.md)。
+
+另提供实验性 **Chroma Collapse Debayer（CCD）**：在「同步比较」中可选 Balanced / Clean / Extreme 及 CFA 对照；当前为**视觉干净优先**调校，主动牺牲高频真实颜色和细节来压制伪色、彩色摩尔纹与折叠色块（Balanced 保留较多细节，Clean 推荐日常干净档，Extreme 为柔和的 Digital OLPF 风格）。诊断图见「像素比较」底部，完整数据、收益与代价见 [CCD 实验报告](docs/ccd-study/README.md)。
 
 **整数后端的比较限制**：OpenCV EA 使用 16 位，VNG 仅支持 8 位。适配器将当前 ROI 实际范围（包括负值和超白值）仿射映射到整数，再反变换恢复尺度；原始实测 CFA 分量精确保留，缺失分量含量化与整数饱和误差。量化范围会随 ROI 改变，因此这些结果不等于原生浮点或原生相机位深的同名算法。导出 manifest 包含库版本、量化位数与 Menon 修正设置。下方合成场景拼图包含九种重建结果和真值。
 
@@ -206,3 +208,17 @@ docs/algorithms.md     算法调研、实现差异与一手引用
 扩展算法只需实现 `fn(bayer_float32, pattern) -> linear_camera_rgb` 并注册到 `ALGORITHMS`，即可共享输入、WB/CCM、可视化和评测。尽量保留原始 CFA 采样，不在输出前隐藏 clip、锐化、降噪或自动亮度。
 
 新增评测算法可参考 [数值实现](mini_isp/iq.py)、[界面与导出](mini_isp/iq_ui.py) 和 [合成斜边验证](tests/test_iq.py)。
+
+## 研究与复现
+
+[索尼实拍 V4 对照](docs/sony-v4/details.png) · [虚拟 OLPF 独立实验](docs/sony-olpf/details.png)
+
+[研发交接](docs/V4_HANDOFF.md) 汇总了 V4.2 的调用方式、参考算法、测试和已知局限。V5 仅提供实验源码，未附训练权重。下列实验独立于上方常规九算法基准，评测输入、评分区域和输出分辨率各有不同。
+
+| 方向 | 报告和数据 |
+|---|---|
+| 当前去马赛克实验 | [V4.2 联合色差约束](docs/v42/README.md) · [多种子结果](docs/v42/tables.md) · [索尼实拍](docs/v42/sony_400pct.png) |
+| 参考算法及失败分析 | [RCD / AMaZE](docs/v42-reference/README.md) · [星点亮核与色环](docs/v42-points/README.md) · [未采用的 V4.3 门控](docs/v43-development/README.md) |
+| 历史基线 | [文字、相位与 AHD](docs/text-study/README.md) · [V3](docs/raw-gate/README.md) · [V4](docs/bayer-study/README.md) · [V4.1 与 LibRaw](docs/v41/README.md) |
+| 二倍重建 | [SR2× 模型、结果与复现](docs/sr2x/README.md) |
+| 独立研究 | [CCD 与 Digital OLPF](docs/ccd-study/README.md) |
