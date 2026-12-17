@@ -8,13 +8,16 @@ from .algorithms import demosaic
 
 
 def quality(output, reference, border=8):
+    if border < 0:
+        raise ValueError("border must be non-negative")
     if reference is None:
         return {"psnr_db":None,"ssim":None,"chroma_rmse":None}
     if output.shape != reference.shape:
         raise ValueError("Metric inputs must have identical shapes.")
     if min(output.shape[:2])<=2*border+6:
         return {"psnr_db":None,"ssim":None,"chroma_rmse":None}
-    a,b = output[border:-border,border:-border], reference[border:-border,border:-border]
+    region = slice(border, -border or None)
+    a,b = output[region,region], reference[region,region]
     mse=float(np.mean((a.astype(np.float64)-b)**2))
     psnr = float("inf") if mse==0 else float(-10*np.log10(mse))
     ssim=float(structural_similarity(a,b,data_range=1.,channel_axis=-1))

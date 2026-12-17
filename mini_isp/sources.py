@@ -2,16 +2,50 @@
 from io import BytesIO
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 from .algorithms import mosaic
 from .pipeline import RawFrame
 
 SCENES = {"fabric":"织物 / Fine weave", "edges":"斜边 / Slanted edges",
-          "zone":"频率 / Zone plate", "color":"色彩 / Color edges"}
+          "zone":"频率 / Zone plate", "color":"色彩 / Color edges",
+          "text":"小字标靶 / Sonnet 18"}
+
+
+# William Shakespeare, Sonnet 18, lines 1–4 (public domain).
+QUATRAIN = (
+    "Shall I compare thee to a summer's day?",
+    "Thou art more lovely and more temperate.",
+    "Rough winds do shake the darling buds of May,",
+    "And summer's lease hath all too short a date.",
+)
+
+
+def text_chart(size):
+    """Fixed source-pixel type sizes. Integrate glyph coverage before CFA sampling."""
+    scale = 4
+    tile = Image.new("L", (512*scale, 512*scale), 245)
+    draw = ImageDraw.Draw(tile)
+    for i, px in enumerate((14, 12, 10, 9, 8, 7)):
+        top = 4 + i*84
+        ink, paper = (245, 6) if i % 2 else (6, 245)
+        draw.rectangle((0, top*scale, tile.width-1, (top+84)*scale-1), fill=paper)
+        font = ImageFont.load_default(size=px*scale)
+        label = ImageFont.load_default(size=10*scale)
+        draw.text((20*scale, (top+42)*scale), f"{px} px", font=label, fill=ink, anchor="lm")
+        for j, line in enumerate(QUATRAIN):
+            y = top+42+(j-1.5)*(px+4)
+            draw.text((256*scale, int(y*scale)), line, font=font, fill=ink, anchor="mm")
+    coverage = np.asarray(tile.resize((512, 512), Image.Resampling.BOX), dtype=np.float32)
+    # Keep the same center detail at every ROI size, without rescaling strokes.
+    idx = (np.arange(size)-size//2+256) % 512
+    return np.repeat((coverage[np.ix_(idx, idx)]/255)[..., None], 3, axis=2)
+
 
 
 def synthetic_rgb(scene="fabric", size=512, seed=17):
+    if scene == "text":
+        return text_chart(size)
     yy, xx = np.mgrid[:size,:size].astype(np.float32)
     x, y = xx/size, yy/size
     if scene == "fabric":

@@ -14,7 +14,7 @@
 
 可选 **Bilinear、Malvar–He–Cutler、Hamilton–Adams、AHD 教学版、Menon/DDFAPD、Menon 无修正版、OpenCV Edge-Aware、OpenCV VNG、Tiny U-Net** 共九个重建选项（含 Menon 的一个消融变体）。前四项独立实现；Menon 使用 Colour Demosaicing 0.2.6，EA/VNG 使用 OpenCV。PPG、DCB、RCD、AMaZE、LMMSE、IGV 仍为调研项，详见 [实现与参考资料](docs/algorithms.md)。
 
-**整数后端的比较限制**：OpenCV EA 使用 16 位，VNG 仅支持 8 位。适配器将当前 ROI 实际范围（包括负值和超白值）仿射映射到整数，再反变换恢复尺度；原始实测 CFA 分量精确保留，缺失分量含量化与整数饱和误差。量化范围会随 ROI 改变，因此这些结果不等于原生浮点或原生相机位深的同名算法。导出 manifest 包含库版本、量化位数与 Menon 修正设置。静态五算法拼图保留为早期快照；实时比较支持所有新选项。
+**整数后端的比较限制**：OpenCV EA 使用 16 位，VNG 仅支持 8 位。适配器将当前 ROI 实际范围（包括负值和超白值）仿射映射到整数，再反变换恢复尺度；原始实测 CFA 分量精确保留，缺失分量含量化与整数饱和误差。量化范围会随 ROI 改变，因此这些结果不等于原生浮点或原生相机位深的同名算法。导出 manifest 包含库版本、量化位数与 Menon 修正设置。下方合成场景拼图包含九种重建结果和真值。
 
 ## 直接运行
 
@@ -90,6 +90,18 @@ rawpy / LibRaw 解包可见 Bayer 阵列
 
 每张图都使用相同的 96×96 源像素中心裁剪，以最近邻放大到 384×384。没有加入锐化或按算法分别调整对比度。图中的 AHD、Hamilton–Adams 是教学实现，Tiny U-Net 仅用过程纹理训练。
 
+### 小字标靶 · Sonnet 18
+
+在「合成测试图」中选「小字标靶 / Sonnet 18」，尺寸选 512，噪声设为 0。标靶采用[莎士比亚《十四行诗》第 18 首前四行](https://www.folger.edu/explore/shakespeares-works/shakespeares-sonnets/)，按 14、12、10、9、8、7 px 排印，交替使用黑字与反白字。建议对照同一行的不同算法，观察字母 e 的开口、i 的圆点和撇号周围的彩边。字号与极性同时变化，跨行差异不能单独归因于字号。
+
+使用 Pillow 内置字体，以 4 倍分辨率绘制并做面积平均，生成三通道相同的线性真值后再采样 Bayer。小尺寸居中裁剪，大尺寸平铺，字号保持不变。400% 拼图中心为 10 和 9 px 两档。页面明暗分界也计入全图指标。
+
+[完整原图](docs/results/text_reference.png) · [小字交互对比](docs/results/text_comparison.html)
+
+![小字 400% 对比](docs/results/text_400pct.png)
+
+### 其他场景
+
 织物：细纹理与伪色。
 
 ![织物 400% 对比](docs/results/fabric_400pct.png)
@@ -102,26 +114,43 @@ rawpy / LibRaw 解包可见 Bayer 阵列
 
 ## 实测数据
 
-本机：Windows 11、Python 3.13.14、NumPy 2.5.4、PyTorch 2.13.0+cu130、RTX 4060 Laptop GPU。CPU 型号标识与完整依赖见 [原始结果](docs/results/benchmark.json) 和 [依赖快照](requirements-lock.txt)。
+本轮九种算法均在 CPU 上运行，环境为 Windows 11、Python 3.13.15、NumPy 2.5.5、SciPy 1.18.1 和 PyTorch 2.16.0+cpu。详见[环境与算法信息](docs/results/benchmark.json)。旧版 CNN 使用 CUDA，耗时不可直接比较。
 
-条件：512×512、RGGB、14-bit 合成 Bayer、无额外噪声、identity WB/CCM、裁去 8px 边界。质量在线性 RGB 上计算，`data_range=1`，不预先截断过冲。耗时为去马赛克部分：预热 1 次，测量 5 次中位数；不含导入和首次加载。传统算法使用 CPU，CNN 使用 CUDA，CNN 包含打包、传输和回传，因此这些数值不是同硬件的算法复杂度结论。
+每个场景使用 512×512、RGGB、14-bit 合成 Bayer，无额外噪声，WB/CCM 为恒等变换。质量指标在线性 RGB 上计算，裁去 8px 边界，数据范围为 1，不预先截断过冲。仅测去马赛克耗时，预热 1 次后取 5 次中位数，CNN 包含打包和输出转换。ms/MP 按本次图像面积折算。
 
 <!-- BENCHMARK:START -->
 | 场景 | 算法 | PSNR / dB ↑ | SSIM ↑ | 去马赛克 / ms ↓ |
 |---|---|---:|---:|---:|
-| 织物 | Bilinear | 17.77 | 0.6593 | 22.11 |
-| 织物 | MHC | 22.34 | 0.9033 | 17.96 |
-| 织物 | Hamilton–Adams | 18.21 | 0.8079 | 28.89 |
-| 织物 | AHD 教学版 | 21.14 | 0.9049 | 329.63 |
-| 织物 | Tiny U-Net 演示 | 19.63 | 0.8178 | 79.56 |
-| 斜边 | Bilinear | 27.26 | 0.9772 | 22.86 |
-| 斜边 | MHC | 34.64 | 0.9924 | 19.01 |
-| 斜边 | Hamilton–Adams | 42.50 | 0.9990 | 29.74 |
-| 斜边 | AHD 教学版 | 46.93 | 0.9996 | 239.32 |
-| 斜边 | Tiny U-Net 演示 | 31.40 | 0.9858 | 102.07 |
+| 织物 | Bilinear | 17.77 | 0.6593 | 39.59 |
+| 织物 | Malvar–He–Cutler | 22.34 | 0.9033 | 29.14 |
+| 织物 | Hamilton–Adams | 18.21 | 0.8079 | 41.56 |
+| 织物 | AHD | 21.14 | 0.9049 | 469.56 |
+| 织物 | Menon / DDFAPD | 25.46 | 0.9651 | 188.36 |
+| 织物 | Menon / 无修正 | 24.77 | 0.9588 | 103.10 |
+| 织物 | OpenCV Edge-Aware / 16-bit | 17.26 | 0.6277 | 19.03 |
+| 织物 | OpenCV VNG / 8-bit | 20.62 | 0.8436 | 20.21 |
+| 织物 | Tiny U-Net (procedural) | 19.63 | 0.8178 | 326.31 |
+| 斜边 | Bilinear | 27.26 | 0.9772 | 37.96 |
+| 斜边 | Malvar–He–Cutler | 34.64 | 0.9924 | 25.99 |
+| 斜边 | Hamilton–Adams | 42.50 | 0.9990 | 32.22 |
+| 斜边 | AHD | 46.93 | 0.9996 | 350.15 |
+| 斜边 | Menon / DDFAPD | 45.82 | 0.9995 | 193.40 |
+| 斜边 | Menon / 无修正 | 43.70 | 0.9992 | 119.50 |
+| 斜边 | OpenCV Edge-Aware / 16-bit | 27.87 | 0.9807 | 20.98 |
+| 斜边 | OpenCV VNG / 8-bit | 38.56 | 0.9974 | 23.51 |
+| 斜边 | Tiny U-Net (procedural) | 31.40 | 0.9858 | 288.49 |
+| 小字 | Bilinear | 20.10 | 0.8873 | 23.78 |
+| 小字 | Malvar–He–Cutler | 24.37 | 0.9289 | 19.21 |
+| 小字 | Hamilton–Adams | 26.08 | 0.9739 | 31.09 |
+| 小字 | AHD | 30.53 | 0.9899 | 249.17 |
+| 小字 | Menon / DDFAPD | 29.47 | 0.9860 | 169.15 |
+| 小字 | Menon / 无修正 | 28.09 | 0.9815 | 83.18 |
+| 小字 | OpenCV Edge-Aware / 16-bit | 20.04 | 0.8930 | 16.45 |
+| 小字 | OpenCV VNG / 8-bit | 23.65 | 0.9550 | 17.69 |
+| 小字 | Tiny U-Net (procedural) | 22.57 | 0.9022 | 287.32 |
 <!-- BENCHMARK:END -->
 
-全部四场景结果：[Markdown 表格](docs/results/benchmark.md) / [CSV](docs/results/benchmark.csv) / [JSON](docs/results/benchmark.json)。彩色锐利边缘上，双线性 PSNR 为 30.34 dB，MHC 为 27.18 dB；没有人为筛掉不符合预期的场景。排序受频率、颜色相关性和训练分布影响。
+全部五场景结果：[Markdown 表格](docs/results/benchmark.md) / [CSV](docs/results/benchmark.csv) / [JSON](docs/results/benchmark.json)。彩色锐利边缘上，双线性 PSNR 为 30.34 dB，MHC 为 27.18 dB；没有人为筛掉不符合预期的场景。排序受频率、颜色相关性和训练分布影响。
 
 真实 RAW 没有配对 RGB 真值，PSNR/SSIM 显示 N/A。用户修改 WB/CCM 时同步变换合成真值；BLC 消融、非零黑电平偏移、自定义 LUT 或 G1/G2 增益不一致时不报告不匹配的质量分数。显示曝光、Tone 和 Gamma 不改变评分。
 
@@ -142,10 +171,10 @@ rawpy / LibRaw 解包可见 Bayer 阵列
 ```powershell
 python run.py test
 python run.py train --steps 700 --seed 20261115
-python run.py report --size 512 --repeats 5
+python run.py report --size 512 --repeats 5 --require-cnn
 ```
 
-`report` 重新生成数据表、每算法 PNG、400% 拼图与独立交互 HTML。改变权重后需要重新生成报告，不要把旧表格当作新模型测量值。
+`report` 重新生成数据表、每算法 PNG、400% 拼图与独立交互 HTML。--require-cnn 要求已安装 PyTorch 且权重可用，否则在写入前退出。仅运行传统算法时可省略该选项。改变权重后需要重新生成报告，不要把旧表格当作新模型测量值。
 
 测试覆盖：四种 CFA 的常色和线性斜坡重建、90° 旋转一致性、测量值保留、MHC 脉冲响应、黑白电平与独立绿色增益、CCM 矩阵方向、显示与评测分离、CNN 奇数尺寸与 tile 接缝、真实 LibRaw 解码入口的四种 CFA DNG 回读、可重新打开的 TIFF/NPY/ZIP、Streamlit 控件/基准/导出。另已在浏览器操作 400% 倍率、A/B 划分和同步拖动。
 

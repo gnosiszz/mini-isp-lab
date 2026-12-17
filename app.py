@@ -153,6 +153,8 @@ with st.sidebar:
     elif kind=="合成测试图":
         scene=st.selectbox("测试场景",list(SCENES),format_func=SCENES.get)
         size=st.select_slider("图像尺寸",[256,512,768,1024],value=512)
+        if scene=="text":
+            st.caption("莎士比亚《十四行诗》第 18 首前四行 · 512 px 可见完整标靶。建议放大至 400% 对比 7–10 px 小字的伪色与断笔。")
         noise=st.slider("噪声 σ（线性）",0.,.04,0.,.002,format="%.3f")
     else:
         types=["arw","dng","nef","cr2","cr3","raf","rw2","orf","pef"] if kind=="真实相机 RAW" else ["png","jpg","jpeg","tif","tiff"]
