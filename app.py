@@ -16,6 +16,7 @@ from mini_isp.iq_ui import laboratory
 from mini_isp.metrics import quality,benchmark
 from mini_isp.neural import DEFAULT_CHECKPOINT,checkpoint_info
 from mini_isp.pipeline import PipelineConfig,prepare,process,expected_reference,render
+from mini_isp.sensorsim import KIND as SIM_KIND, PATHS as SIM_PATHS, sensorsim_frame
 from mini_isp.sources import SCENES,synthetic_frame,image_frame,raw_frame
 from mini_isp.viewer import viewer_html
 from mini_isp.export import experiment_zip
@@ -28,7 +29,9 @@ st.markdown("<style>"+Path("mini_isp/workstation.css").read_text(encoding="utf-8
 
 
 @st.cache_data(max_entries=5,show_spinner=False)
-def load_source(kind,content,scene,size,pattern,noise):
+def load_source(kind,content,scene,size,pattern,noise,route="large"):
+    if kind==SIM_KIND:
+        return sensorsim_frame(content,route)
     if kind==SAMPLE_KIND:
         return sample_frame()
     if kind==CHART_KIND:
@@ -143,7 +146,8 @@ with st.sidebar:
     st.caption("输入与处理参数 · ISP Inspector")
     st.divider()
     st.markdown("**01 / 输入**")
-    kind=st.selectbox("图像来源",[SAMPLE_KIND,CHART_KIND,"合成测试图","真实相机 RAW","RGB 图像重新采样"],key="kind_ui")
+    kind=st.selectbox("图像来源",[SAMPLE_KIND,CHART_KIND,SIM_KIND,"合成测试图","真实相机 RAW","RGB 图像重新采样"],key="kind_ui")
+    route="large"
     content=None
     scene="fabric"
     size=512
@@ -161,6 +165,11 @@ with st.sidebar:
         if scene=="text":
             st.caption("莎士比亚《十四行诗》第 18 首前四行 · 512 px 可见完整标靶。建议放大至 400% 对比 7–10 px 小字的伪色与断笔。")
         noise=st.slider("噪声 σ（线性）",0.,.04,0.,.002,format="%.3f")
+    elif kind==SIM_KIND:
+        route=st.selectbox("读出路径",list(SIM_PATHS),format_func=SIM_PATHS.get)
+        upload=st.file_uploader("SensorSim 三路 RAW 实验包",type=["zip"],max_upload_size=2)
+        if upload:
+            content=upload.getvalue()
     else:
         types=["arw","dng","nef","cr2","cr3","raf","rw2","orf","pef"] if kind=="真实相机 RAW" else ["png","jpg","jpeg","tif","tiff"]
         upload=st.file_uploader("选择文件",type=types,max_upload_size=150)
@@ -168,17 +177,21 @@ with st.sidebar:
             content=upload.getvalue()
     if kind in (CHART_KIND,"合成测试图","RGB 图像重新采样"):
         pattern=st.selectbox("Bayer 排列",PATTERNS)
-if kind in ("真实相机 RAW","RGB 图像重新采样") and content is None:
+if kind in (SIM_KIND,"真实相机 RAW","RGB 图像重新采样") and content is None:
     st.info("在输入面板上传文件，或选择内置标靶样例。")
     st.stop()
 try:
-    full=load_source(kind,content,scene,size,pattern,noise)
+    full=load_source(kind,content,scene,size,pattern,noise,route)
 except Exception as exc:
     st.error(f"读取失败：{exc}")
     st.stop()
 
 full_h,full_w=full.data.shape
-source_id=hashlib.blake2b(content or f"{kind}:{scene}:{size}:{pattern}:{noise}".encode(),digest_size=12).hexdigest()
+if kind==SIM_KIND:
+    meta=full.metadata["sensorsim"]
+    st.sidebar.caption(f"{SIM_PATHS[route]} · {full_w} × {full_h} · RGGB · {full.metadata['bit_depth']} bit · 输出原点 {meta['output']['origin']} · 坐标相对窗口")
+    scene=route
+source_id=hashlib.blake2b((route.encode()+content if kind==SIM_KIND else content) or f"{kind}:{scene}:{size}:{pattern}:{noise}".encode(),digest_size=12).hexdigest()
 with st.sidebar:
     with st.expander("INPUT / 处理区域",expanded=False):
         source_name=full.metadata["name"] if kind in (SAMPLE_KIND,CHART_KIND) else (SCENES[scene] if kind=="合成测试图" else upload.name)
@@ -431,7 +444,7 @@ with tabs[2]:
     if stage_name=="Demosaic":
         st.info(f"当前去马赛克算法：{label(inspected)}。切换算法后，这一步的像素估计会改变；Bayer 实测点不变。")
 
-    microscope_signature=(kind,tuple(frame.data.shape),rx,ry)
+    microscope_signature=(kind,source_id,tuple(frame.data.shape),rx,ry)
     if st.session_state.get("_microscope_signature")!=microscope_signature:
         st.session_state["_microscope_signature"]=microscope_signature
         st.session_state["microscope_x"]=frame.data.shape[1]//2
@@ -491,7 +504,7 @@ with tabs[3]:
             return iq_results[method]
 
         laboratory({m:iq_result(m) for m in selected},iq_options,iq_result,truth,iq_label,(rx,ry),
-                   source_id,asdict(cfg),full_h if content is not None else None,kind)
+                   source_id,asdict(cfg),meta["sensor"]["rows"] if kind==SIM_KIND else full_h if content is not None else None,kind, pattern=frame.pattern, full=full, pipeline_cfg=cfg)
     else:
         st.info("请选择至少一种评测算法。其他页面的算法选择保持不变。")
 

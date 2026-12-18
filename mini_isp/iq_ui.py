@@ -1,5 +1,7 @@
 """Streamlit controls for the shared linear RGB analysis region."""
 import json
+import subprocess
+from . import green_sfr
 from html import escape
 import altair as alt
 
@@ -15,6 +17,7 @@ def plot_response(curves, freq, unit, options, label):
     palette = ["#51dfc0", "#83abff", "#ffbc70", "#d29cff", "#f7849c",
                "#76d5ff", "#d6e47e", "#f59864", "#c7d5e7", "#ffa9df"]
     colors = {label(m): palette[i % len(palette)] for i, m in enumerate(options)}
+    colors["RAW G"] = "#ffffff"
     key = st.radio("响应曲线", ["MTF", "ESF", "LSF"], horizontal=True,
                    format_func={"MTF":"MTF · 调制传递", "ESF":"ESF · 边缘扩散",
                                 "LSF":"LSF · 线扩散"}.get, label_visibility="collapsed")
@@ -46,7 +49,41 @@ def heat(values):
     return np.stack([np.minimum(2*t, 1), np.maximum(2*t-1, 0), 1.6*t*(1-t)], -1)
 
 
-def laboratory(results, options, get_result, truth, label, origin, source, config, picture_height=None, kind=None):
+def batch_panel(raw, pattern, images, origin, pitch):
+    st.caption('MTF Mapper · 仅分析当前处理区域内的方块标靶。线性 16 位，截断至 [0,1]。'
+               'CNR ≥ 20，过采样 ≥ 4，边长 25–75 px，双向匹配距离 < 2 px。')
+    if not st.button('批量检测并配对斜边'):
+        return
+    try:
+        with st.spinner('正在分析原始绿色与各解拜尔结果…'):
+            data, values = green_sfr.batch(raw, pattern, images, origin)
+    except (ValueError, OSError, subprocess.SubprocessError) as exc:
+        st.warning(f'批测失败：{exc}')
+        return
+    frame = pd.DataFrame(data)
+    lp = pd.DataFrame(values)*1000/pitch
+    common = lp.dropna()
+    frame['common'] = lp.notna().all(axis=1)
+    st.caption(f'有效 RAW 边 {len(frame)} · 共同边 {len(common)} · 下表仅统计共同边，单位 lp/mm')
+    rows = []
+    for name, lo, hi in [('全部', 0, 46), ('15°',12,18), ('30°',27,33), ('近45°',42,46)]:
+        angles = frame.loc[common.index, 'angle_deg']
+        part = common[(angles>=lo)&(angles<hi)]
+        if len(part):
+            for alg, col in part.items():
+                rows.append(dict(角度=name, 算法=alg, 数量=len(col), P50=col.median(), P95=col.quantile(.95),
+                                 配对差中位数=(col-part['RAW G']).median()))
+    if rows:
+        st.dataframe(pd.DataFrame(rows).round(2), hide_index=True)
+    else:
+        st.warning('没有共同匹配边，请减少对比算法或扩大处理区域。')
+    frame['pitch_um'] = pitch
+    export = pd.concat([frame, pd.DataFrame(values).add_suffix('_cy_px'), lp.add_suffix('_lp_mm')], axis=1)
+    st.download_button('下载逐边 CSV', export.to_csv(index=False).encode('utf-8-sig'),
+                       'green-edges.csv', 'text/csv', on_click='ignore')
+
+
+def laboratory(results, options, get_result, truth, label, origin, source, config, picture_height=None, kind=None, pattern=None, full=None, pipeline_cfg=None):
     mode = st.radio("评测项目", ["斜边 SFR", "色度热力图", "平场噪声谱"], horizontal=True,
                     label_visibility="collapsed")
     first = next(iter(results))
@@ -60,8 +97,36 @@ def laboratory(results, options, get_result, truth, label, origin, source, confi
     unit = "cy/px"
     if "original" in results:
         st.caption("上传原图按 8 位 sRGB 解码，不应用 ISP 参数。其他项为重新采样后的重建结果。")
+    green = False
+    pitch = None
+    if edge:
+        choices = ['线性亮度 Y']
+        if pattern and all('camera_rgb' in item for item in results.values()):
+            choices += ['绿色 G 对照', '多斜边批测 · Mapper']
+            if full is not None:
+                choices.append('原生多斜边 · 全幅分析')
+        channel = st.radio('测量通道', choices, horizontal=True)
+        green = channel != choices[0]
+        if green:
+            raw = results[first]['stages']['Linear']
+            images = {label(m): item['camera_rgb'][...,1] for m,item in results.items()}
+            base = images[label(first)]
+            st.caption('RAW G 为线性化后、白平衡前的 G1+G2；重建 G 为 CCM 前的相机绿色。')
+        elif 'original' in results:
+            st.caption('取消选择上传原图后可测量重新采样的绿色通道。')
+        batch_mode = channel in ('多斜边批测 · Mapper','原生多斜边 · 全幅分析')
+        if not batch_mode:
+            unit = st.radio('空间频率单位', (['LW/PH'] if picture_height else [])+['cy/px','lp/mm'], horizontal=True)
+        if unit == 'lp/mm' or batch_mode:
+            pitch = st.number_input('像素间距 / μm（默认 Z8，请按传感器调整）', .01, 100., 4.34835, format='%.5f')
+        if channel == '原生多斜边 · 全幅分析':
+            from .chart_ui import panel
+            panel(full, pipeline_cfg, raw, images, origin, source, pitch)
+            return
+        if channel == '多斜边批测 · Mapper':
+            batch_panel(raw, pattern, images, origin, pitch)
+            return
     if edge and picture_height:
-        unit = st.radio("空间频率单位", ["LW/PH", "cy/px"], horizontal=True)
         st.caption(f"完整画面高度 {picture_height} px（文件存储方向） · LW/PH = 2 × cy/px × {picture_height}。"
                    "测量框只决定采样位置。请选择清晰、平直的斜边，结果仅代表该位置和方向。")
     left, right = st.columns([1, 2])
@@ -97,17 +162,33 @@ def laboratory(results, options, get_result, truth, label, origin, source, confi
                       size=n, anchor=first, metrics=rows, curves=curves)
         if edge:
             try:
-                geometry, angle, transposed, _ = iq.fit_edge(base[roi])
+                geometry, angle, transposed, _ = iq.fit_edge(base[roi], distances=green)
             except ValueError as exc:
                 st.info(f"{exc}。请选择两侧平坦、横跨整个测量框的黑白斜边。")
                 return
+            report.update(channel=channel, pitch_um=pitch, pattern=pattern)
             axis = "水平" if transposed else "竖直"
             freq = iq.FREQ
             if picture_height:
                 report["frequency_lw_ph"] = (2*picture_height*iq.FREQ).tolist()
                 if unit == "LW/PH":
                     freq = 2*picture_height*iq.FREQ
-            st.caption(f"{label(first)} 定位　/　{axis}偏角 {abs(angle):.2f}°　/　4× 超采样　/　Nyquist {freq[-1]:g} {unit}")
+            if pitch:
+                freq = iq.FREQ*1000/pitch
+                report['frequency_lp_mm'] = freq.tolist()
+            if green:
+                theta = np.radians(abs(angle))
+                limit = .5/(np.cos(theta)+np.sin(theta))
+                report['green_boundary_cy_px'] = limit
+                st.caption(f'RAW G 方向采样边界 {limit*2*freq[-1]:.3f} {unit}；超过边界的响应不能视作无混叠解析力。')
+                try:
+                    esf = green_sfr.green_esf(raw[roi], pattern, x, y, geometry)
+                    stats, lines = iq.measure_esf(esf, picture_height)
+                    rows.append({'算法':'RAW G', **stats})
+                    curves['RAW G'] = {k:v.tolist() for k,v in zip(('ESF','LSF','MTF'),lines)}
+                except ValueError as exc:
+                    st.warning(f'RAW G · {exc}')
+            st.caption(f"{label(first)} 定位　/　{axis}偏角 {abs(angle):.2f}°　/　4× 超采样　/　频率上限 {freq[-1]:g} {unit}")
             report.update(axis=axis, angle_deg=angle, distance_px=iq.DIST.tolist(),
                           frequency_cy_px=iq.FREQ.tolist())
         elif not noise:
@@ -120,7 +201,7 @@ def laboratory(results, options, get_result, truth, label, origin, source, confi
             rgb = result["linear_rgb"][roi]
             if edge:
                 try:
-                    stats, lines = iq.measure(iq.luma(rgb), geometry, picture_height)
+                    stats, lines = iq.measure(images[name][roi] if green else iq.luma(rgb), geometry[:3], picture_height)
                 except ValueError as exc:
                     st.warning(f"{name} · {exc}")
                     continue
@@ -137,8 +218,13 @@ def laboratory(results, options, get_result, truth, label, origin, source, confi
             rows.append({"算法": name, **stats})
         if not rows:
             return
+        if pitch:
+            for row in rows:
+                for key in ('MTF50','MTF10'):
+                    f = row[key+' (cy/px)']
+                    row[key+' (lp/mm)'] = None if f is None else f*1000/pitch
         table = pd.DataFrame(rows)
-        if edge and picture_height:
+        if edge:
             table = table[["算法", f"MTF50 ({unit})", f"MTF10 ({unit})", "MTF @ 0.5", "过冲 %", "下冲 %"]]
             if unit == "LW/PH":
                 table = table.rename(columns={"MTF @ 0.5":"MTF @ Nyquist"})
@@ -146,7 +232,7 @@ def laboratory(results, options, get_result, truth, label, origin, source, confi
             plot_response(curves, freq, unit, options, label)
         st.dataframe(table.round(4 if edge else 6).fillna("未达到"), hide_index=True)
         if edge:
-            st.caption("MTF50 / 10 取首次下降至 50% / 10% 的频率。未达到表示截至奈奎斯特频率仍高于阈值。实拍包含镜头、标靶和处理链影响，仅作实验估计。")
+            st.caption("MTF50 / 10 取首次下降至 50% / 10% 的频率。未达到表示截至 0.5 cy/px仍高于阈值。实拍包含镜头、标靶和处理链影响，仅作实验估计。")
         else:
             if noise:
                 st.caption("去平面趋势 + Hann 窗 · 中心为零频，横纵轴覆盖 −0.5 至接近 0.5 cy/px，黑到黄为 −90 至 0 dB（单位功率为 0 dB）。")

@@ -6,7 +6,7 @@
 
 **Interactive Bayer RAW processing and image quality analysis.** Compare demosaicing algorithms, inspect individual pixels and measure slanted-edge MTF, chroma errors and noise spectra locally.
 
-[快速启动](#直接运行) · [画质评测](#画质评测--image-quality-lab) · [算法说明](docs/algorithms.md) · [基准结果](docs/results/benchmark.json) · [研发交接](docs/V4_HANDOFF.md)
+[快速启动](#直接运行) · [SensorSim 导入](#接入-sensorsim-05) · [多斜边分析](#多斜边与绿色通道) · [画质评测](#画质评测--image-quality-lab) · [算法说明](docs/algorithms.md) · [基准结果](docs/results/benchmark.json) · [研发交接](docs/V4_HANDOFF.md)
 
 一个可以逐阶段检查、逐像素比较的 Bayer RAW 实验台。首次运行即可使用内置实拍标靶，无需准备相机文件。图像处理与可选 CNN 推理均在本机完成。
 
@@ -17,6 +17,12 @@
 另提供实验性 **Chroma Collapse Debayer（CCD）**：在「同步比较」中可选 Balanced / Clean / Extreme 及 CFA 对照；当前为**视觉干净优先**调校，主动牺牲高频真实颜色和细节来压制伪色、彩色摩尔纹与折叠色块（Balanced 保留较多细节，Clean 推荐日常干净档，Extreme 为柔和的 Digital OLPF 风格）。诊断图见「像素比较」底部，完整数据、收益与代价见 [CCD 实验报告](docs/ccd-study/README.md)。
 
 **整数后端的比较限制**：OpenCV EA 使用 16 位，VNG 仅支持 8 位。适配器将当前 ROI 实际范围（包括负值和超白值）仿射映射到整数，再反变换恢复尺度；原始实测 CFA 分量精确保留，缺失分量含量化与整数饱和误差。量化范围会随 ROI 改变，因此这些结果不等于原生浮点或原生相机位深的同名算法。导出 manifest 包含库版本、量化位数与 Menon 修正设置。下方合成场景拼图包含九种重建结果和真值。
+
+## 接入 SensorSim 0.5
+
+在 SensorSim 的「CMOS 尺寸实验」选择斜边等场景，点击「导出三路 RAW · ZIP」。在本项目侧栏将图像来源切换为「SensorSim 模拟 RAW」，上传原始 .sensorsim.zip，无需解压。读出路径可切换原生大像素、数字合并、理想电荷合并。算法和 ISP 参数由本项目控制。
+
+当前 v1 读取 RGGB 输出窗口，保留原始 DN、黑白电平、曝光和窗口位置，使用单位白平衡和单位颜色矩阵。线性参考已按曝光和满阱归一化并裁剪。ROI 坐标相对导入窗口，LW/PH 使用完整输出网格高度。请勿上传普通裸 RAW、成组 Bayer 或重新压缩的文件。
 
 ## 直接运行
 
@@ -52,11 +58,23 @@ CNN 是可选依赖：根据 [PyTorch 官方安装说明](https://pytorch.org/ge
 
 打开「画质评测」，在页内单选或多选算法，独立于侧栏同步比较。首项决定自动寻边位置，比较时建议保持首项不变。先在整图定位处理 ROI，再在评测页选择 48–256 px 的方框。局部 X/Y 相对于处理 ROI 左上角，JSON 记录原图坐标、配置、指标和斜边曲线。
 
-上传 RAW 或 RGB 文件后，斜边表格与 MTF 横轴可切换 LW/PH 和 cy/px。每周期对应两条线宽，LW/PH = 2 × cy/px × 完整图高。RAW 使用传感器方向的可见高度；RGB 按存储方向全分辨率解码为 8 位 sRGB，可单选「上传原图」测量成片。大图会占用更多内存。内置样例只有标靶裁剪，保留 cy/px。每次测量只描述所选斜边，不能代表整幅图的平均分辨率。
+上传 RAW 或 RGB 文件后，斜边表格与 MTF 横轴可切换 LW/PH 和 cy/px。每周期对应两条线宽，LW/PH = 2 × cy/px × 完整图高。RAW 使用传感器方向的可见高度；RGB 按存储方向全分辨率解码为 8 位 sRGB，可单选「上传原图」测量成片。大图会占用更多内存。内置样例只有标靶裁剪，无法换算整幅 LW/PH。每次测量只描述所选斜边，不能代表整幅图的平均分辨率。
 
 - **斜边 SFR** 使用首个算法的线性亮度自动搜索单条边缘。检查绿色框和放大图，必要时取消自动定位，选取偏离水平或竖直 2°–22° 的直边。所有算法共享同一拟合几何。按法向距离以 0.25 px 分箱，归一化 ESF，差分得到 LSF，加 Hamming 窗后做 FFT 并校正差分响应。MTF50/10 单位为周期/像素，未过阈值记为 null。过冲和下冲相对亮暗平台差计算，噪声会影响极值。实拍反映整条成像链，仅供对比实验，未经 ISO 12233 合规验证。
 - **色度热力图** 计算 R−G 和 B−G 两个分量的均方根。有配对真值时先扣除真值 RGB，无真值时只描述色度。建议用 PDF 黑白标靶观察重建伪色。
 - **平场噪声谱** 手动选择均匀区域。亮度去除拟合平面后计算标准差，二维 Hann 窗频谱按窗能量归一化。单张图无法区分纹理、固定图样与随机噪声。
+
+### 多斜边与绿色通道
+
+打开「画质评测」→「斜边 SFR」，选择有重建结果的算法。如果同时选择了「上传原图」，请先取消它，再切换测量通道。
+
+| 目标 | 选择 | 如何读结果 |
+|---|---|---|
+| 比较单条边缘的绿色响应 | 绿色 G 对照 | RAW G 合并白平衡前的 G1、G2 实测点，重建 G 取颜色矩阵转换前的相机绿色 |
+| 检查画面不同位置的解析力 | 原生多斜边 · 全幅分析 | 选择「全画面 RAW」或「当前区域 RAW + 重建 G」，点击「检测并测量全部方块」。可查看有效边、热力图、径向与切向统计，导出 CSV |
+| 和外部测量工具交叉检查 | 多斜边批测 · Mapper | 仅分析当前处理区域，使用共同边比较。需另装 MTF Mapper 并将命令行程序 `mtf_mapper` 加入 PATH，原生分析可独立运行 |
+
+请使用有深色倾斜方块的标靶。按实际传感器或模拟输出网格填写像素间距，界面默认值对应 Z8。换算关系为 `lp/mm = cy/px × 1000 / 像素间距（μm）`。热力图空白表示没有有效采样。接近 45° 的边可能出现相位重复，导出后先检查质量标记。
 
 ## 实验内容
 
@@ -192,6 +210,9 @@ mini_isp/
   pipeline.py          RawFrame / PipelineConfig / 显式处理阶段
   sources.py           rawpy 导入、合成图、RGB remosaic、CCM
   neural.py            小型 U-Net、权重验证与分块推理
+  sensorsim.py         SensorSim v1 三路 RAW 与线性参考图导入
+  green_sfr.py         稀疏绿色采样与 MTF Mapper 批测
+  chart.py / chart_ui.py  原生方块定位、分通道测量和全幅热力图
   metrics.py           线性域质量与预热后耗时
   viewer.html          同步 canvas 像素视图
   roi.py               整图定位预览、CFA 对齐与选区回传

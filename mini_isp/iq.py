@@ -10,7 +10,7 @@ def luma(rgb):
     return rgb @ np.array([.2126, .7152, .0722], dtype=np.float32)
 
 
-def fit_edge(patch):
+def fit_edge(patch, *, distances=False):
     smooth = gaussian_filter(patch.astype(float), 1)
     gy, gx = np.gradient(smooth)
     transpose = np.abs(gy).sum() > np.abs(gx).sum()
@@ -41,7 +41,10 @@ def fit_edge(patch):
     count = np.bincount(bins[valid], minlength=96)
     if count.min() < 2:
         raise ValueError("采样相位不足，请扩大选区")
-    return (bins, valid, count), angle, transpose, abs(jump)/(1+residual)
+    geometry = (bins, valid, count)
+    if distances:
+        geometry += (d.T if transpose else d,)
+    return geometry, angle, transpose, abs(jump)/(1+residual)
 
 
 def locate(image, size):
@@ -64,6 +67,11 @@ def locate(image, size):
 def measure(patch, geometry, picture_height=None):
     bins, valid, count = geometry
     esf = np.bincount(bins[valid], weights=patch[valid])/count
+    return measure_esf(esf, picture_height)
+
+
+def measure_esf(esf, picture_height=None):
+    esf = np.array(esf, dtype=float, copy=True)
     esf -= esf[:12].mean()
     if esf[-12:].mean() < .01:
         raise ValueError("亮暗平台差不足")
